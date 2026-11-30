@@ -25,6 +25,7 @@ use Amber\Tests\AmberTestCase;
 
 pest()->extend(AmberTestCase::class)->in(
     'Unit/Admin/Committees',
+    'Unit/Admin/ExtendedValues',
     'Unit/Admin/Meetings',
     'Unit/Admin/Members',
     'Unit/Admin/Positions',

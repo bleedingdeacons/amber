@@ -10,6 +10,8 @@ if (!defined('ABSPATH')) {
 }
 
 use Amber\Admin\DeveloperDashboard;
+use Amber\Admin\ExtendedValues\CommitteeExtendedValuesField;
+use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
@@ -19,7 +21,6 @@ use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberPasswordAdmin;
 use Amber\Admin\Members\MemberAdmin;
-use Amber\Admin\Members\MemberValuesMetaBox;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
 use Amber\Admin\Positions\PositionAdmin;
@@ -120,7 +121,7 @@ class Plugin
             self::$container->get(PositionAdmin::class);
             self::$container->get(PositionNameValidator::class);
             self::$container->get(MemberAdmin::class);
-            self::$container->get(MemberValuesMetaBox::class);
+            self::$container->get(ExtendedValuesMetaBox::class);
             self::$container->get(AnonymousNameValidator::class);
             self::$container->get(PersonalEmailValidator::class);
             self::$container->get(MeetingAdmin::class);
@@ -146,6 +147,7 @@ class Plugin
             if (self::$container->has(CommitteeRepository::class)) {
                 self::$container->get(CommitteeTree::class);
                 self::$container->get(CommitteeAssignmentController::class);
+                self::$container->get(CommitteeExtendedValuesField::class);
             }
 
             // Run metadata migrations once per version upgrade (deferred to admin_init

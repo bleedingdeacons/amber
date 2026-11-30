@@ -75,3 +75,28 @@ $registerSibling('TsmlForUnity\\', 'tsml-for-unity');
 
 // Several admin screens query custom tables through the global $wpdb.
 $GLOBALS['wpdb'] = new FakeWpdb();
+
+if (!class_exists('WP_Term')) {
+    /**
+     * Stand-in for WordPress's WP_Term, which bleedingdeacons/wp-mocks does
+     * not carry. The committee edit screen's row is handed one, as core does,
+     * and reads its term_id. The same shape as tsml-for-unity's stand-in.
+     */
+    class WP_Term
+    {
+        public int $term_id = 0;
+        public string $name = '';
+        public string $slug = '';
+        public string $taxonomy = '';
+        public string $description = '';
+        public int $parent = 0;
+
+        /** @param array<string, mixed> $term Raw term data. */
+        public function __construct(array $term = [])
+        {
+            foreach ($term as $key => $value) {
+                $this->$key = $value;
+            }
+        }
+    }
+}
