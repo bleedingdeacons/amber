@@ -10,6 +10,8 @@ if (!defined('ABSPATH')) {
 }
 
 use Amber\Admin\DeveloperDashboard;
+use Amber\Admin\ExtendedValues\CommitteeExtendedValuesField;
+use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAttendanceDashboard;
@@ -20,7 +22,6 @@ use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberAdmin;
 use Amber\Admin\Members\MemberPasswordAdmin;
-use Amber\Admin\Members\MemberValuesMetaBox;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
 use Amber\Admin\Positions\PositionAdmin;
@@ -42,18 +43,24 @@ use Unity\Auth\Interfaces\PasswordCredentialRepository;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Core\Interfaces\Container;
+use Unity\Core\Interfaces\KeyValueStoreInterface;
+use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
+use Unity\Meetings\Interfaces\Meeting;
 use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
+use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
@@ -130,10 +137,36 @@ class AmberServiceProvider
             );
         });
 
-        $container->register(MemberValuesMetaBox::class, function (ContainerInterface $c) {
-            return new MemberValuesMetaBox(
+        // One box for every Unity model kept as a post. Each lookup is
+        // feature-detected on its repository binding, as the committee
+        // screens are, and resolved only when a box is drawn.
+        $container->register(ExtendedValuesMetaBox::class, function (ContainerInterface $c) {
+            $repositories = [
+                Member::class => MemberRepository::class,
+                Meeting::class => MeetingRepository::class,
+                Group::class => GroupRepository::class,
+                Position::class => PositionRepository::class,
+                IntergroupMeeting::class => IntergroupMeetingRepository::class,
+            ];
+            $lookups = [];
+
+            foreach ($repositories as $model => $repository) {
+                if ($c->has($repository)) {
+                    $lookups[$model] = static function (int $id) use ($c, $repository): ?KeyValueStoreInterface {
+                        $found = self::resolve($c, $repository)?->findById($id);
+
+                        return $found instanceof KeyValueStoreInterface ? $found : null;
+                    };
+                }
+            }
+
+            return new ExtendedValuesMetaBox($c->get(Configuration::class), $lookups);
+        });
+
+        $container->register(CommitteeExtendedValuesField::class, function (ContainerInterface $c) {
+            return new CommitteeExtendedValuesField(
                 $c->get(Configuration::class),
-                $c->get(MemberRepository::class)
+                $c->get(CommitteeRepository::class)
             );
         });
 
@@ -304,5 +337,19 @@ class AmberServiceProvider
                 concordance()->get(\Concordance\Api\ApiCache::class)
             );
         });
+    }
+
+    /**
+     * A service from the container, or null when it is not the type asked for.
+     *
+     * @template T of object
+     * @param class-string<T> $id
+     * @return T|null
+     */
+    private static function resolve(ContainerInterface $c, string $id): ?object
+    {
+        $service = $c->get($id);
+
+        return $service instanceof $id ? $service : null;
     }
 }
