@@ -24,11 +24,21 @@ covers(HtmlHelper::class, PostTitleSyncer::class, ReconciliationResult::class);
 
 // ── HtmlHelper ───────────────────────────────────────────────────
 describe('HtmlHelper', function () {
-    it('makes a pdf link download rather than navigate', function () {
-        $html = HtmlHelper::generatePdfLink('https://example.test/a.pdf', 'minutes.pdf', 'Minutes');
+    it('opens a pdf link at the given page, replacing any fragment', function () {
+        expect(HtmlHelper::generatePdfLink('https://example.test/a.pdf', 'Minutes', 12))
+            ->toContain('href="https://example.test/a.pdf#page=12"')
+            ->and(HtmlHelper::generatePdfLink('https://example.test/a.pdf#page=3', 'Minutes', 12))
+            ->toContain('href="https://example.test/a.pdf#page=12"')
+            ->and(HtmlHelper::generatePdfLink('https://example.test/a.pdf#page=3', 'Minutes'))
+            ->toContain('href="https://example.test/a.pdf#page=3"');
+    });
+
+    it('opens a pdf link in a new tab rather than downloading it', function () {
+        $html = HtmlHelper::generatePdfLink('https://example.test/a.pdf', 'Minutes');
 
         expect($html)->toContain('href="https://example.test/a.pdf"')
-            ->toContain('download="minutes.pdf"')
+            ->toContain('target="_blank"')
+            ->not->toContain('download')
             ->toContain('type="application/pdf"')
             ->toContain('>Minutes<');
     });
