@@ -70,15 +70,33 @@ it('returns the content unchanged from linkEmail without an address', function (
 });
 
 // ── pdf_link ─────────────────────────────────────────────────────
-it('wraps the download anchor in a pdf link', function () {
-    $html = $this->shortcodes->generatePdfLink(['url' => 'https://example.test/a.pdf', 'name' => 'minutes.pdf'], 'Minutes');
+it('wraps the pdf anchor in a div', function () {
+    $html = $this->shortcodes->generatePdfLink(['url' => 'https://example.test/a.pdf'], 'Minutes');
 
     expect($html)->toContain('<div>')
-        ->toContain('download="minutes.pdf"');
+        ->toContain('href="https://example.test/a.pdf"')
+        ->not->toContain('download');
 });
 
+it('opens a pdf link at the page given', function () {
+    expect($this->shortcodes->generatePdfLink(['url' => 'https://example.test/a.pdf', 'page' => ' 306 '], 'Minutes'))
+        ->toContain('href="https://example.test/a.pdf#page=306"');
+});
+
+it('ignores the old name attribute on a pdf link', function () {
+    expect($this->shortcodes->generatePdfLink(['url' => 'https://example.test/a.pdf', 'name' => 'minutes.pdf'], 'Minutes'))
+        ->toContain('href="https://example.test/a.pdf"')
+        ->not->toContain('minutes.pdf');
+});
+
+it('reports a pdf link page that is not a whole number from 1', function (string $page) {
+    expect($this->shortcodes->generatePdfLink(['url' => 'https://example.test/a.pdf', 'page' => $page], 'Minutes'))
+        ->toContain('generatePdfLink error: page must be a whole number from 1')
+        ->not->toContain('<a ');
+})->with(['zero' => ['0'], 'negative' => ['-2'], 'text' => ['ten'], 'decimal' => ['1.5']]);
+
 it('reports missing parameters for a pdf link', function () {
-    expect($this->shortcodes->generatePdfLink(['url' => '', 'name' => '']))
+    expect($this->shortcodes->generatePdfLink(['url' => '']))
         ->toContain('Missing required parameters');
 });
 
