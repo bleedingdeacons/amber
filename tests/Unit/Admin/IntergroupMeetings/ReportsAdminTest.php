@@ -90,7 +90,7 @@ beforeEach(function () {
 
 // ── page render ──────────────────────────────────────────────────
 it('offers both downloads for the selected meeting', function () {
-    $this->wpdb->col = ['March IG'];
+    $this->groupAttendance->method('meetingLabels')->willReturn([['label' => 'March IG', 'meetingId' => 3]]);
 
     $html = $this->capture(fn () => $this->reports->renderPage());
 
@@ -104,7 +104,6 @@ it('offers both downloads for the selected meeting', function () {
 });
 
 it('reports when there are no meetings', function () {
-    $this->wpdb->col = [];
 
     expect($this->capture(fn () => $this->reports->renderPage()))->toContain('No attendance records found');
 });

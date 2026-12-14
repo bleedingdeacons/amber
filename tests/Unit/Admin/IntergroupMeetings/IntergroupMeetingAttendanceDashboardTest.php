@@ -16,8 +16,7 @@ use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceReposi
  * This page lets an officer pick a past meeting from a dropdown and see two
  * tables: group attendance (group, GSR, whether a proxy stood in, proxy name)
  * and officer attendance (position, officer names collapsed per position). The
- * list of selectable meetings comes from a UNION across the two attendance
- * tables, so the test drives that through the fake $wpdb. The details worth
+ * list of selectable meetings comes from both registers. The details worth
  * pinning are the proxy Yes/No rendering, the em-dash fallbacks for a missing
  * proxy or position, and the singular/plural record counts — the summary line
  * an officer reads to sanity-check a register.
@@ -54,9 +53,13 @@ beforeEach(function () {
         return $record;
     };
 
-    /** Make the meeting-label UNION query return the given labels. */
+    /** Have the group register hold these meetings, newest first. */
     $this->availableLabels = function (array $labels): void {
-        $this->wpdb->col = $labels;
+        $this->groupAttendance->method('meetingLabels')->willReturn(array_map(
+            static fn (string $label, int $position): array => ['label' => $label, 'meetingId' => 100 - $position],
+            $labels,
+            array_keys($labels)
+        ));
     };
 });
 
@@ -90,6 +93,19 @@ it('selects the first meeting by default', function () {
 
     // No ?meeting_label, so the newest (first in the ordered list) wins.
     expect($html)->toContain('<option value="January IG" selected');
+});
+
+it('offers meetings from either register, newest first', function () {
+    $this->groupAttendance->method('meetingLabels')->willReturn([['label' => 'March IG', 'meetingId' => 3]]);
+    $this->officerAttendance->method('meetingLabels')->willReturn([
+        ['label' => 'April IG', 'meetingId' => 4],
+        ['label' => 'March IG', 'meetingId' => 3],
+    ]);
+
+    $html = $this->capture(fn () => $this->page->renderPage());
+
+    expect($html)->toContain('<option value="April IG" selected')
+        ->and(substr_count($html, '<option'))->toBe(2);
 });
 
 // ── group attendance table ───────────────────────────────────────

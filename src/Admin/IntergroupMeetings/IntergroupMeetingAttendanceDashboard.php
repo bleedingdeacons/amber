@@ -9,8 +9,6 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingGroupAttendanceTable;
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingOfficerAttendanceTable;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 
@@ -74,7 +72,7 @@ class IntergroupMeetingAttendanceDashboard
      */
     public function renderPage(): void
     {
-        $labels = $this->getDistinctMeetingLabels();
+        $labels = AttendanceLabels::newestFirst($this->groupAttendanceRepository, $this->officerAttendanceRepository);
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $selectedLabel = isset($_GET['meeting_label']) ? sanitize_text_field(wp_unslash($_GET['meeting_label'])) : '';
@@ -278,34 +276,6 @@ class IntergroupMeetingAttendanceDashboard
         echo '</p>';
 
         echo '</div>';
-    }
-
-    /**
-     * Get distinct meeting labels from both attendance tables
-     *
-     * Returns labels ordered by their intergroup meeting ID descending
-     * so that the most recently created meetings appear first.
-     *
-     * @return array<string>
-     */
-    private function getDistinctMeetingLabels(): array
-    {
-        global $wpdb;
-
-        $groupTable = TsmlIntergroupMeetingGroupAttendanceTable::getTableName();
-        $officerTable = TsmlIntergroupMeetingOfficerAttendanceTable::getTableName();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names from constants; cannot be parameterised with prepare()
-        $labels = $wpdb->get_col(
-            "SELECT meeting_label FROM ("
-            . "SELECT meeting_label, intergroup_meeting_id FROM `" . esc_sql($groupTable) . "` WHERE meeting_label != '' "
-            . "UNION "
-            . "SELECT meeting_label, intergroup_meeting_id FROM `" . esc_sql($officerTable) . "` WHERE meeting_label != ''"
-            . ") AS combined "
-            . "GROUP BY meeting_label ORDER BY MAX(intergroup_meeting_id) DESC"
-        );
-
-        return is_array($labels) ? $labels : [];
     }
 
     /**

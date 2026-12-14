@@ -9,8 +9,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingGroupAttendanceTable;
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingOfficerAttendanceTable;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRevisor;
 use Unity\Members\Interfaces\MemberRepository;
@@ -21,7 +21,6 @@ use function check_admin_referer;
 use function current_user_can;
 use function esc_attr;
 use function esc_html;
-use function esc_sql;
 use function esc_url;
 use function get_current_screen;
 use function sanitize_text_field;
@@ -44,14 +43,12 @@ class DeveloperDashboard
     private const NONCE_ACTION = 'amber_developer_action';
     private const NONCE_FIELD = '_amber_developer_nonce';
 
-    private MemberRepository $memberRepository;
-    private MemberRevisor $memberRevisor;
-
-    public function __construct(MemberRepository $memberRepository, MemberRevisor $memberRevisor)
-    {
-        $this->memberRepository = $memberRepository;
-        $this->memberRevisor = $memberRevisor;
-
+    public function __construct(
+        private readonly MemberRepository $memberRepository,
+        private readonly MemberRevisor $memberRevisor,
+        private readonly IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository,
+        private readonly IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository
+    ) {
         add_action('admin_menu', [$this, 'registerSubmenuPage']);
         add_action('admin_init', [$this, 'handleActions']);
         add_action('admin_head', [$this, 'addPageStyles']);
@@ -302,20 +299,9 @@ class DeveloperDashboard
      */
     private function deleteAllAttendanceRecords(): array
     {
-        global $wpdb;
-
-        $groupTable   = TsmlIntergroupMeetingGroupAttendanceTable::getTableName();
-        $officerTable = TsmlIntergroupMeetingOfficerAttendanceTable::getTableName();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names from $wpdb->prefix; cannot be parameterised with prepare()
-        $groupDeleted = (int) $wpdb->query("DELETE FROM `" . esc_sql($groupTable) . "`");
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names from $wpdb->prefix; cannot be parameterised with prepare()
-        $officerDeleted = (int) $wpdb->query("DELETE FROM `" . esc_sql($officerTable) . "`");
-
         return [
-            'group'   => $groupDeleted,
-            'officer' => $officerDeleted,
+            'group'   => $this->groupAttendanceRepository->deleteAll(),
+            'officer' => $this->officerAttendanceRepository->deleteAll(),
         ];
     }
 
@@ -326,20 +312,9 @@ class DeveloperDashboard
      */
     private function getAttendanceRecordCounts(): array
     {
-        global $wpdb;
-
-        $groupTable   = TsmlIntergroupMeetingGroupAttendanceTable::getTableName();
-        $officerTable = TsmlIntergroupMeetingOfficerAttendanceTable::getTableName();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-        $groupCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM `" . esc_sql($groupTable) . "`");
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-        $officerCount = (int) $wpdb->get_var("SELECT COUNT(*) FROM `" . esc_sql($officerTable) . "`");
-
         return [
-            'group'   => $groupCount,
-            'officer' => $officerCount,
+            'group'   => $this->groupAttendanceRepository->count(),
+            'officer' => $this->officerAttendanceRepository->count(),
         ];
     }
 

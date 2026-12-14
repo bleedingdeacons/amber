@@ -90,14 +90,6 @@ jobs:
           ref: main
           path: scrutiny
 
-      - name: Checkout Tsml-for-unity
-        # Scanned by phpstan.neon.dist so cross-plugin symbols resolve.
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: bleedingdeacons/tsml-for-unity
-          ref: main
-          path: tsml-for-unity
-
       - name: Checkout Sentinel
         # Scanned by phpstan.neon.dist so cross-plugin symbols resolve.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -451,13 +443,6 @@ jobs:
           repository: bleedingdeacons/scrutiny
           ref: main
           path: scrutiny
-
-      - name: Checkout Tsml-for-unity
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: bleedingdeacons/tsml-for-unity
-          ref: main
-          path: tsml-for-unity
 
       - name: Checkout Sentinel
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

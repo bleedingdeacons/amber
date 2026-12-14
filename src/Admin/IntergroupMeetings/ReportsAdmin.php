@@ -9,8 +9,6 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingGroupAttendanceTable;
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingOfficerAttendanceTable;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
@@ -25,7 +23,6 @@ use function check_admin_referer;
 use function current_user_can;
 use function esc_attr;
 use function esc_html;
-use function esc_sql;
 use function esc_url;
 use function get_current_screen;
 use function sanitize_text_field;
@@ -137,7 +134,7 @@ class ReportsAdmin
      */
     public function renderPage(): void
     {
-        $labels = $this->getDistinctMeetingLabels();
+        $labels = AttendanceLabels::newestFirst($this->groupAttendanceRepository, $this->officerAttendanceRepository);
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $selectedLabel = isset($_GET['meeting_label']) ? sanitize_text_field(wp_unslash($_GET['meeting_label'])) : '';
@@ -719,34 +716,6 @@ class ReportsAdmin
         $start = $start->modify('-' . (int) $termYears . ' years');
 
         return $start->format('Y-m-d');
-    }
-
-    /**
-     * Get distinct meeting labels from both attendance tables.
-     *
-     * Mirrors IntergroupMeetingAttendanceDashboard::getDistinctMeetingLabels()
-     * so the dropdown shows the same meetings in the same order.
-     *
-     * @return array<string>
-     */
-    private function getDistinctMeetingLabels(): array
-    {
-        global $wpdb;
-
-        $groupTable = TsmlIntergroupMeetingGroupAttendanceTable::getTableName();
-        $officerTable = TsmlIntergroupMeetingOfficerAttendanceTable::getTableName();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names from constants; cannot be parameterised with prepare()
-        $labels = $wpdb->get_col(
-            "SELECT meeting_label FROM ("
-            . "SELECT meeting_label, intergroup_meeting_id FROM `" . esc_sql($groupTable) . "` WHERE meeting_label != '' "
-            . "UNION "
-            . "SELECT meeting_label, intergroup_meeting_id FROM `" . esc_sql($officerTable) . "` WHERE meeting_label != ''"
-            . ") AS combined "
-            . "GROUP BY meeting_label ORDER BY MAX(intergroup_meeting_id) DESC"
-        );
-
-        return is_array($labels) ? $labels : [];
     }
 
     /**

@@ -776,7 +776,7 @@ class IntergroupMeetingAdmin
 
         // Remove attendance records for groups no longer attending
         foreach ($removedGroupIds as $groupId) {
-            $this->groupAttendanceRepository->deleteByIntergroupMeetingAndGroup($meetingId, $groupId);
+            $this->groupAttendanceRepository->deleteFor($meetingId, $groupId);
         }
     }
 
@@ -833,7 +833,7 @@ class IntergroupMeetingAdmin
 
         // Remove attendance records for officers no longer attending
         foreach ($removedOfficerIds as $officerId) {
-            $this->officerAttendanceRepository->deleteByIntergroupMeetingAndOfficer($meetingId, $officerId);
+            $this->officerAttendanceRepository->deleteFor($meetingId, $officerId);
         }
     }
 
