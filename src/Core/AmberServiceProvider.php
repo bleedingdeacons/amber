@@ -321,7 +321,9 @@ class AmberServiceProvider
         $container->register(DeveloperDashboard::class, function (ContainerInterface $c) {
             return new DeveloperDashboard(
                 $c->get(MemberRepository::class),
-                $c->get(MemberRevisor::class)
+                $c->get(MemberRevisor::class),
+                $c->get(IntergroupMeetingGroupAttendanceRepository::class),
+                $c->get(IntergroupMeetingOfficerAttendanceRepository::class)
             );
         });
     }

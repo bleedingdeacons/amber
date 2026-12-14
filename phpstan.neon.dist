@@ -42,7 +42,6 @@ parameters:
     scanDirectories:
         - ../unity/src
         - ../scrutiny/src
-        - ../tsml-for-unity/src
         - ../concordance/src
         - ../sentinel/src
     ignoreErrors:

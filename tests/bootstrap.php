@@ -71,9 +71,8 @@ $registerSibling = static function (string $prefix, string $pluginDir): void {
 $registerSibling('Unity\\', 'unity');
 $registerSibling('Concordance\\', 'concordance');
 $registerSibling('Scrutiny\\', 'scrutiny');
-$registerSibling('TsmlForUnity\\', 'tsml-for-unity');
 
-// Several admin screens query custom tables through the global $wpdb.
+// Several admin screens query WordPress's tables through the global $wpdb.
 $GLOBALS['wpdb'] = new FakeWpdb();
 
 if (!class_exists('WP_Term')) {

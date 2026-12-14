@@ -9,7 +9,6 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use TsmlForUnity\IntergroupMeetings\TsmlIntergroupMeetingGroupAttendanceTable;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 
@@ -280,7 +279,7 @@ class IntergroupAttendanceAdmin
     }
 
     /**
-     * Get distinct meeting labels from the group attendance table
+     * Get distinct meeting labels from the group register
      *
      * Returns labels in reverse alphabetical order so that dates
      * formatted as "Title — Month Day, Year" sort most-recent first.
@@ -289,14 +288,11 @@ class IntergroupAttendanceAdmin
      */
     private function getDistinctMeetingLabels(): array
     {
-        global $wpdb;
+        $labels = array_column($this->groupAttendanceRepository->meetingLabels(), 'label');
+        // Ignoring case, as the database's own ordering did.
+        rsort($labels, SORT_STRING | SORT_FLAG_CASE);
 
-        $table = TsmlIntergroupMeetingGroupAttendanceTable::getTableName();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix; cannot be parameterised with prepare()
-        $labels = $wpdb->get_col("SELECT DISTINCT meeting_label FROM `" . esc_sql($table) . "` WHERE meeting_label != '' ORDER BY meeting_label DESC");
-
-        return is_array($labels) ? $labels : [];
+        return $labels;
     }
 
     /**
