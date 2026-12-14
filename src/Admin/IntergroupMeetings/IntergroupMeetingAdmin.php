@@ -263,8 +263,11 @@ class IntergroupMeetingAdmin
      * when a member's service position or name changes on the day of an
      * intergroup meeting.
      *
-     * Only the attendance record for today's intergroup meeting is updated.
-     * Historical attendance records are left unchanged.
+     * Only the register of today's intergroup meeting is updated; past
+     * registers are left unchanged. A member who changes position affects two
+     * rows, the old position's and the new one's: each is rewritten with
+     * whoever holds the position now. No row is added or removed, because the
+     * positions that attended have not changed.
      *
      * @param Member $updatedMember  The member after changes
      * @param Member $originalMember The member before changes
@@ -272,85 +275,67 @@ class IntergroupMeetingAdmin
      */
     public function onMemberPositionChanged(Member $updatedMember, Member $originalMember): void
     {
-        $positionChanged = $updatedMember->getIntergroupPosition() !== $originalMember->getIntergroupPosition();
+        $oldPositionId = $originalMember->getIntergroupPosition();
+        $newPositionId = $updatedMember->getIntergroupPosition();
         $nameChanged = $updatedMember->getAnonymousName() !== $originalMember->getAnonymousName();
 
-        if (!$positionChanged && !$nameChanged) {
+        if ($oldPositionId === $newPositionId && !$nameChanged) {
             return;
         }
 
-        $officerId = $updatedMember->getId();
+        foreach (array_unique([$oldPositionId, $newPositionId]) as $positionId) {
+            $this->refreshTodaysOfficerAttendance($positionId);
+        }
+    }
 
-        // Find all officer attendance records for this member, then filter
-        // to today's meeting. This avoids relying on _intergroup_meeting_date_sortable
-        // meta which may not exist or may be in a different date format.
-        $attendanceRecords = $this->officerAttendanceRepository->findAll([
-            'officer_id' => $officerId,
-        ]);
-
-        if (empty($attendanceRecords)) {
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                \Amber\Plugin::logError('No officer attendance records found for member ID: ' . $officerId . ' — skipping update');
-            }
+    /**
+     * Rewrite a position's row on the register of today's intergroup meeting
+     * with the position's current name and holders.
+     *
+     * The register keeps the position's ID as the officer ID, and names
+     * everyone who holds the position, as syncOfficerAttendance() writes it.
+     *
+     * @param int $positionId The service position ID; 0 for none
+     */
+    private function refreshTodaysOfficerAttendance(int $positionId): void
+    {
+        if ($positionId <= 0) {
             return;
         }
 
-        $todayDate = wp_date('Y-m-d');
-        $todaysMeetingId = null;
+        $today = wp_date('Y-m-d');
 
-        foreach ($attendanceRecords as $record) {
+        // Filtered by the meeting's own date rather than by the
+        // _intergroup_meeting_date_sortable meta, which may not exist or may
+        // be in a different date format.
+        foreach ($this->officerAttendanceRepository->findAll(['officer_id' => $positionId]) as $record) {
             $meeting = $this->intergroupMeetingRepository->findById($record->getIntergroupMeetingId());
+            $timestamp = $meeting ? strtotime($meeting->getDate()) : false;
 
-            if (!$meeting) {
+            if (!$meeting || $timestamp === false || wp_date('Y-m-d', $timestamp) !== $today) {
                 continue;
             }
 
-            $meetingDate = $meeting->getDate();
+            // Anything cached earlier in the request predates the change.
+            unset($this->positionOfficerCache[$positionId]);
+            $data = $this->resolvePositionOfficers([$positionId])[$positionId];
 
-            if (empty($meetingDate)) {
-                continue;
+            if (!$data) {
+                return;
             }
 
-            $meetingTimestamp = strtotime($meetingDate);
+            $rowsUpdated = $this->officerAttendanceRepository->updateByMeetingAndOfficer(
+                $meeting->getId(),
+                $positionId,
+                $data['positionName'],
+                $data['officerDisplayName']
+            );
 
-            if ($meetingTimestamp !== false && wp_date('Y-m-d', $meetingTimestamp) === $todayDate) {
-                $todaysMeetingId = $meeting->getId();
-                break;
-            }
-        }
-
-        if (!$todaysMeetingId) {
             if (defined('WP_DEBUG') && WP_DEBUG) {
-                \Amber\Plugin::logError('No intergroup meeting found for today — skipping attendance update for member ID: ' . $officerId);
+                \Amber\Plugin::logError('Officer attendance updated for position ID: ' . $positionId
+                    . ' at meeting ID: ' . $meeting->getId()
+                    . ' — ' . $rowsUpdated . ' record(s) updated');
             }
-            return;
-        }
-
-        $officerName = $updatedMember->getAnonymousName();
-        $positionName = '';
-
-        $positionId = $updatedMember->getIntergroupPosition();
-        if ($positionId) {
-            $position = $this->positionRepository->findById($positionId);
-            if ($position) {
-                $positionName = $position->getLongName();
-            }
-        }
-
-        $rowsUpdated = $this->officerAttendanceRepository->updateByMeetingAndOfficer(
-            $todaysMeetingId,
-            $officerId,
-            $positionName,
-            $officerName
-        );
-
-        if (defined('WP_DEBUG') && WP_DEBUG) {
-            \Amber\Plugin::logError('Officer attendance updated for member ID: ' . $officerId
-                . ' at meeting ID: ' . $todaysMeetingId
-                . ' — ' . $rowsUpdated . ' record(s) updated'
-                . ' — new position: "' . $positionName . '"'
-                . ($positionChanged ? ' [position changed]' : '')
-                . ($nameChanged ? ' [name changed]' : ''));
         }
     }
 

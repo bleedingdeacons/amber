@@ -526,65 +526,182 @@ it('combines whatever it has into the meeting label', function (string $title, s
     'neither'        => ['', '', 'Meeting (ID: 1)'],
 ]);
 
-// ── member position change ───────────────────────────────────────
-describe('member position change', function () {
-    it('does not touch attendance for an unchanged member', function () {
-        $before = ($this->member)(5, 'Anonymous Alex', 10);
-        $after  = ($this->member)(5, 'Anonymous Alex', 10);
+// ── member name or position change ───────────────────────────────
+// The register keeps a POSITION's ID in officer_id, so the member (5) and the
+// positions (10, 20) never share an ID here: a lookup by member ID finds nothing.
+describe('member name or position change', function () {
+    beforeEach(function () {
+        $this->m['igmRepo']->method('findById')->willReturnCallback(fn (int $id) => match ($id) {
+            99      => ($this->igm)(99, 'Today IG', wp_date('Y-m-d')),
+            98      => ($this->igm)(98, 'Old IG', '2000-01-01'),
+            97      => ($this->igm)(97, 'Undated IG', ''),
+            default => null,
+        });
 
+        /** @var list<array{int, int, string, string}> */
+        $this->updates = [];
+
+        // The register: position ID => the meetings it has a row for.
+        $this->register = function (array $meetingIdsByPosition): void {
+            $this->m['offAttRepo']->method('findAll')->willReturnCallback(
+                fn (array $args): array => array_map(function (int $meetingId) use ($args) {
+                    $record = $this->createMock(IntergroupMeetingOfficerAttendance::class);
+                    $record->method('getIntergroupMeetingId')->willReturn($meetingId);
+                    $record->method('getOfficerId')->willReturn($args['officer_id']);
+
+                    return $record;
+                }, $meetingIdsByPosition[$args['officer_id']] ?? [])
+            );
+            $this->m['offAttRepo']->method('updateByMeetingAndOfficer')->willReturnCallback(
+                function (int $meetingId, int $officerId, string $positionName, string $officerName): int {
+                    $this->updates[] = [$meetingId, $officerId, $positionName, $officerName];
+
+                    return 1;
+                }
+            );
+        };
+
+        // Who holds each position now: position ID => [long name, holders].
+        $this->positions = function (array $positions): void {
+            $this->m['positionViewFac']->method('createFrom')->willReturnCallback(
+                function (int $id) use ($positions): ?PositionView {
+                    if (!isset($positions[$id])) {
+                        return null;
+                    }
+                    [$longName, $holders] = $positions[$id];
+                    $position = $this->createMock(Position::class);
+                    $position->method('getLongName')->willReturn($longName);
+                    $view = $this->createMock(PositionView::class);
+                    $view->method('getPosition')->willReturn($position);
+                    $view->method('getMembers')->willReturn($holders);
+                    $view->method('getOfficerDisplayName')->willReturn(
+                        implode(', ', array_map(static fn (Member $m): string => $m->getAnonymousName(), $holders))
+                    );
+
+                    return $view;
+                }
+            );
+        };
+    });
+
+    it('does not touch attendance for an unchanged member', function () {
         $this->m['offAttRepo']->expects($this->never())->method('findAll');
 
-        $this->admin->onMemberPositionChanged($after, $before);
+        $this->admin->onMemberPositionChanged(
+            ($this->member)(5, 'Anonymous Alex', 10),
+            ($this->member)(5, 'Anonymous Alex', 10)
+        );
     });
 
-    it('updates attendance for a member whose position changed on meeting day', function () {
-        $before = ($this->member)(5, 'Anonymous Alex', 10);
-        $after  = ($this->member)(5, 'Anonymous Alex', 20);
+    it("puts a new name on today's row for the member's position", function () {
+        $after = ($this->member)(5, 'Anonymous Bob', 10);
+        ($this->register)([10 => [98, 99]]);
+        ($this->positions)([10 => ['Treasurer', [$after]]]);
 
-        $record = $this->createMock(IntergroupMeetingOfficerAttendance::class);
-        $record->method('getIntergroupMeetingId')->willReturn(99);
-        $this->m['offAttRepo']->method('findAll')->willReturn([$record]);
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
 
-        // Today's meeting matches the record.
-        $today = wp_date('Y-m-d');
-        $this->m['igmRepo']->method('findById')->willReturn(($this->igm)(99, 'Today IG', $today));
-
-        $newPosition = $this->createMock(Position::class);
-        $newPosition->method('getLongName')->willReturn('Chair');
-        $this->m['positionRepo']->method('findById')->willReturn($newPosition);
-
-        $this->m['offAttRepo']->expects($this->once())->method('updateByMeetingAndOfficer')
-            ->with(99, 5, 'Chair', 'Anonymous Alex')
-            ->willReturn(1);
-
-        $this->admin->onMemberPositionChanged($after, $before);
+        expect($this->updates)->toBe([[99, 10, 'Treasurer', 'Anonymous Bob']]);
     });
 
-    it('updates nothing for a member change with no meeting today', function () {
-        $before = ($this->member)(5, 'Anonymous Alex', 10);
-        $after  = ($this->member)(5, 'Anonymous Alex', 20);
+    it("keeps a shared position's other holders when one changes name", function () {
+        $after = ($this->member)(5, 'Anonymous Bob', 10);
+        ($this->register)([10 => [99]]);
+        ($this->positions)([10 => ['Treasurer', [($this->member)(6, 'Anonymous Jo', 10), $after]]]);
 
-        $record = $this->createMock(IntergroupMeetingOfficerAttendance::class);
-        $record->method('getIntergroupMeetingId')->willReturn(99);
-        $this->m['offAttRepo']->method('findAll')->willReturn([$record]);
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
 
-        // The only attendance record points at a meeting dated in the past.
-        $this->m['igmRepo']->method('findById')->willReturn(($this->igm)(99, 'Old IG', '2000-01-01'));
-
-        $this->m['offAttRepo']->expects($this->never())->method('updateByMeetingAndOfficer');
-
-        $this->admin->onMemberPositionChanged($after, $before);
+        expect($this->updates)->toBe([[99, 10, 'Treasurer', 'Anonymous Jo, Anonymous Bob']]);
     });
 
-    it('skips a member with no attendance records', function () {
-        $before = ($this->member)(5, 'Anonymous Alex', 10);
-        $after  = ($this->member)(5, 'Anonymous Bob', 10); // name changed
+    it('reads the holders afresh for each change in one request', function () {
+        $name = 'Anonymous Bob';
+        $holder = $this->createMock(Member::class);
+        $holder->method('getAnonymousName')->willReturnCallback(function () use (&$name): string {
+            return $name;
+        });
+        ($this->register)([10 => [99]]);
+        ($this->positions)([10 => ['Treasurer', [$holder]]]);
 
-        $this->m['offAttRepo']->method('findAll')->willReturn([]);
-        $this->m['offAttRepo']->expects($this->never())->method('updateByMeetingAndOfficer');
+        $this->admin->onMemberPositionChanged(($this->member)(5, 'Anonymous Bob', 10), ($this->member)(5, 'Anonymous Alex', 10));
+        $name = 'Anonymous Cat';
+        $this->admin->onMemberPositionChanged(($this->member)(5, 'Anonymous Cat', 10), ($this->member)(5, 'Anonymous Bob', 10));
 
-        $this->admin->onMemberPositionChanged($after, $before);
+        expect(array_column($this->updates, 3))->toBe(['Anonymous Bob', 'Anonymous Cat']);
     });
+
+    it("rewrites both positions' rows when a member moves between them", function () {
+        $after = ($this->member)(5, 'Anonymous Alex', 20);
+        ($this->register)([10 => [98, 99], 20 => [98, 99]]);
+        ($this->positions)([
+            10 => ['Treasurer', [($this->member)(6, 'Anonymous Jo', 10)]],
+            20 => ['Chair', [($this->member)(7, 'Anonymous Sam', 20), $after]],
+        ]);
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
+
+        expect($this->updates)->toBe([
+            [99, 10, 'Treasurer', 'Anonymous Jo'],
+            [99, 20, 'Chair', 'Anonymous Sam, Anonymous Alex'],
+        ]);
+    });
+
+    it('blanks the name on the row of a position left vacant', function () {
+        $after = ($this->member)(5, 'Anonymous Alex', 0);
+        ($this->register)([10 => [99]]);
+        ($this->positions)([10 => ['Treasurer', []]]);
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
+
+        expect($this->updates)->toBe([[99, 10, 'Treasurer', '']]);
+    });
+
+    it('names a member taking up a first position on its row', function () {
+        $after = ($this->member)(5, 'Anonymous Alex', 20);
+        ($this->register)([20 => [99]]);
+        ($this->positions)([20 => ['Chair', [$after]]]);
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 0));
+
+        expect($this->updates)->toBe([[99, 20, 'Chair', 'Anonymous Alex']]);
+    });
+
+    it('adds and removes no rows when only the old position is on the register', function () {
+        $after = ($this->member)(5, 'Anonymous Bob', 20); // name changed as well
+        ($this->register)([10 => [99]]);
+        ($this->positions)([10 => ['Treasurer', []], 20 => ['Chair', [$after]]]);
+        $this->m['offAttRepo']->expects($this->never())->method('save');
+        $this->m['offAttRepo']->expects($this->never())->method('deleteFor');
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
+
+        expect($this->updates)->toBe([[99, 10, 'Treasurer', '']]);
+    });
+
+    it("never updates the row of a position whose ID is the member's", function () {
+        $after = ($this->member)(5, 'Anonymous Bob', 10);
+        ($this->register)([5 => [99]]);
+        ($this->positions)([5 => ['Chair', []], 10 => ['Treasurer', [$after]]]);
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', 10));
+
+        expect($this->updates)->toBe([]);
+    });
+
+    it('leaves the register alone', function (array $register, int $position) {
+        $after = ($this->member)(5, 'Anonymous Bob', $position);
+        ($this->register)($register);
+        ($this->positions)([10 => ['Treasurer', [$after]]]);
+
+        $this->admin->onMemberPositionChanged($after, ($this->member)(5, 'Anonymous Alex', $position));
+
+        expect($this->updates)->toBe([]);
+    })->with([
+        'when the position is on no register'         => [[], 10],
+        'when only a past meeting has the position'   => [[10 => [98]], 10],
+        'when the meeting is undated or gone'         => [[10 => [97, 96]], 10],
+        'when the position no longer exists'          => [[30 => [99]], 30],
+        'when the member holds no position'           => [[0 => [99]], 0],
+    ]);
 });
 
 it('resolves repeated officer ids once and reuses them from cache', function () {
