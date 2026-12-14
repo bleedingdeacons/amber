@@ -11,7 +11,7 @@ declare(strict_types=1);
 // the Bootstrap::load() call, not before it.
 //
 // The `acf` group is loaded because Amber's admin screens read and write ACF
-// fields throughout. The `sentinel` group is not: Amber\Logger\HasLogger is
+// fields throughout. The `sentinel` group is not: Unity\Logger\HasLogger is
 // written to no-op when wp_log() is absent, and that is the branch these tests
 // run.
 //
