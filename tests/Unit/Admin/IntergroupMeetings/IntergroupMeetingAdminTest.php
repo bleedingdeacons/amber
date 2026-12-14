@@ -468,12 +468,12 @@ describe('save and attendance sync', function () {
         $this->m['groupAttFactory']->expects($this->once())->method('createNew')
             ->willReturn($this->createMock(IntergroupMeetingGroupAttendance::class));
         $this->m['groupAttRepo']->expects($this->once())->method('save');
-        $this->m['groupAttRepo']->expects($this->once())->method('deleteByIntergroupMeetingAndGroup')->with(1, 1);
+        $this->m['groupAttRepo']->expects($this->once())->method('deleteFor')->with(1, 1);
 
         $this->m['offAttFactory']->expects($this->once())->method('createNew')
             ->willReturn($this->createMock(IntergroupMeetingOfficerAttendance::class));
         $this->m['offAttRepo']->expects($this->once())->method('save');
-        $this->m['offAttRepo']->expects($this->once())->method('deleteByIntergroupMeetingAndOfficer')->with(1, 10);
+        $this->m['offAttRepo']->expects($this->once())->method('deleteFor')->with(1, 10);
 
         $this->admin->updateIntergroupMeetingMetadataOnSave(1);
 

@@ -8,6 +8,8 @@ use Amber\Admin\DeveloperDashboard;
 use BleedingDeacons\WpMocks\Exceptions\WpDieException;
 use BleedingDeacons\WpMocks\WpState;
 use ReflectionMethod;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
@@ -21,7 +23,7 @@ use Unity\Members\Interfaces\MemberRevisor;
  * page itself and every action re-check the administrator role, and the forms
  * post through a nonce. The success handlers redirect-and-exit, which can't run
  * in-process, so the destructive workers are driven through reflection: the
- * attendance wipe issues two DELETEs, and the GDPR clear only revises members
+ * attendance wipe empties both registers, and the GDPR clear only revises members
  * that actually have a value set, routing through the repository so the audit
  * trail fires.
  */
@@ -31,8 +33,15 @@ covers(DeveloperDashboard::class);
 beforeEach(function () {
     $this->memberRepository = $this->createMock(MemberRepository::class);
     $this->memberRevisor    = $this->createMock(MemberRevisor::class);
+    $this->groupAttendance   = $this->createMock(IntergroupMeetingGroupAttendanceRepository::class);
+    $this->officerAttendance = $this->createMock(IntergroupMeetingOfficerAttendanceRepository::class);
 
-    $this->dashboard = new DeveloperDashboard($this->memberRepository, $this->memberRevisor);
+    $this->dashboard = new DeveloperDashboard(
+        $this->memberRepository,
+        $this->memberRevisor,
+        $this->groupAttendance,
+        $this->officerAttendance
+    );
 
     /** @return mixed */
     $this->callPrivate = function (string $method, array $args = []) {
@@ -72,7 +81,8 @@ it('refuses the page to a non administrator', function () {
 })->throws(WpDieException::class);
 
 it('shows both maintenance sections with live counts', function () {
-    $this->wpdb->var = 4;                       // each attendance table reports 4
+    $this->groupAttendance->method('count')->willReturn(4);
+    $this->officerAttendance->method('count')->willReturn(3);
     $this->memberRepository->method('count')->willReturn(10);
     $this->memberRepository->method('findAll')->willReturn([
         ($this->member)(true),
@@ -84,13 +94,13 @@ it('shows both maintenance sections with live counts', function () {
     expect($html)->toContain('Attendance Records')
         ->toContain('Member GDPR Values')
         ->toContain('Total members')
-        // Counts flow through: 4 group + 4 officer records, 1 of 2 members with GDPR data.
+        // Counts flow through: 4 group + 3 officer records, 1 of 2 members with GDPR data.
         ->toContain('>4</strong>')
+        ->toContain('>3</strong>')
         ->toContain('>10</strong>');
 });
 
 it('disables the buttons when there is nothing to delete', function () {
-    $this->wpdb->var = 0;
     $this->memberRepository->method('count')->willReturn(0);
     $this->memberRepository->method('findAll')->willReturn([]);
 
@@ -101,7 +111,6 @@ it('disables the buttons when there is nothing to delete', function () {
 
 // ── notices ──────────────────────────────────────────────────────
 it('reports the counts in the delete success notice', function () {
-    $this->wpdb->var = 0;
     $this->memberRepository->method('count')->willReturn(0);
     $this->memberRepository->method('findAll')->willReturn([]);
     $_GET = ['amber_action_done' => 'delete_attendance', 'group_deleted' => '3', 'officer_deleted' => '1'];
@@ -114,7 +123,6 @@ it('reports the counts in the delete success notice', function () {
 });
 
 it('reports the counts in the gdpr success notice', function () {
-    $this->wpdb->var = 0;
     $this->memberRepository->method('count')->willReturn(0);
     $this->memberRepository->method('findAll')->willReturn([]);
     $_GET = ['amber_action_done' => 'clear_gdpr', 'members_cleared' => '2', 'members_total' => '5'];
@@ -148,16 +156,11 @@ it('refuses an action from a non administrator', function () {
 })->throws(WpDieException::class);
 
 // ── destructive workers (via reflection; the live path exits) ─────
-it('issues a delete against each table when deleting attendance', function () {
-    $this->wpdb->queryResult = 5;
+it('empties both registers when deleting attendance', function () {
+    $this->groupAttendance->expects($this->once())->method('deleteAll')->willReturn(5);
+    $this->officerAttendance->expects($this->once())->method('deleteAll')->willReturn(2);
 
-    /** @var array{group:int, officer:int} $result */
-    $result = ($this->callPrivate)('deleteAllAttendanceRecords');
-
-    expect($result['group'])->toBe(5)
-        ->and($result['officer'])->toBe(5)
-        ->and($this->wpdb->queries)->toHaveCount(2)
-        ->and($this->wpdb->queries[0])->toContain('DELETE FROM');
+    expect(($this->callPrivate)('deleteAllAttendanceRecords'))->toBe(['group' => 5, 'officer' => 2]);
 });
 
 it('only revises members that have a gdpr value set when clearing', function () {

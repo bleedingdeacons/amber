@@ -53,7 +53,11 @@ beforeEach(function () {
     };
 
     $this->availableLabels = function (array $labels): void {
-        $this->wpdb->col = $labels;
+        $this->groupAttendance->method('meetingLabels')->willReturn(array_map(
+            static fn (string $label, int $position): array => ['label' => $label, 'meetingId' => 100 - $position],
+            $labels,
+            array_keys($labels)
+        ));
     };
 });
 
@@ -64,7 +68,7 @@ it('says so when there are no records', function () {
     expect($this->capture(fn () => $this->page->renderPage()))->toContain('No attendance records found');
 });
 
-it('selects the first meeting by default', function () {
+it('selects the last meeting in the alphabet by default', function () {
     ($this->availableLabels)(['January IG', 'March IG']);
     $this->groupAttendance->method('findAll')->willReturn([]);
     $this->officerAttendance->method('findAll')->willReturn([]);
@@ -72,7 +76,7 @@ it('selects the first meeting by default', function () {
     $html = $this->capture(fn () => $this->page->renderPage());
 
     expect($html)->toContain('Meeting Attendance')
-        ->toContain('<option value="January IG" selected');
+        ->toContain('<option value="March IG" selected');
 });
 
 it('marks a meeting chosen in the query string as selected', function () {
@@ -82,6 +86,15 @@ it('marks a meeting chosen in the query string as selected', function () {
     $this->officerAttendance->method('findAll')->willReturn([]);
 
     expect($this->capture(fn () => $this->page->renderPage()))->toContain('<option value="March IG" selected');
+});
+
+it('lists labels in reverse alphabetical order, whatever their case', function () {
+    ($this->availableLabels)(['april IG', 'March IG', '2025', 'January IG']);
+
+    $html = $this->capture(fn () => $this->page->renderPage());
+
+    preg_match_all('/<option value="([^"]+)"/', $html, $options);
+    expect($options[1])->toBe(['March IG', 'January IG', 'april IG', '2025']);
 });
 
 // ── tables ───────────────────────────────────────────────────────
