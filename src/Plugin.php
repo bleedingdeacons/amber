@@ -56,7 +56,7 @@ use function is_admin;
  */
 class Plugin
 {
-    use \Unity\Logger\HasLogger;
+    use \Amber\Logger\HasLogger;
 
     protected static function logChannel(): string
     {
