@@ -11,9 +11,7 @@ declare(strict_types=1);
 // the Bootstrap::load() call, not before it.
 //
 // The `acf` group is loaded because Amber's admin screens read and write ACF
-// fields throughout. The `sentinel` group is not: Amber\Logger\HasLogger is
-// written to no-op when wp_log() is absent, and that is the branch these tests
-// run.
+// fields throughout.
 //
 // Amber sits on top of sibling plugins: Unity (whose interfaces it consumes)
 // and Concordance (whose API client MeetingReconciler reconciles against),
@@ -33,6 +31,14 @@ use BleedingDeacons\WpMocks\WpState;
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 Bootstrap::load(['wordpress', 'acf']);
+
+// What the code under test logs is kept in WpState::$logs, as [channel, level,
+// message, context], and emptied before each test.
+\Scribe\LoggerRegistry::bind(new \Scribe\CallbackProvider(
+    static function (string $channel, string $level, string $message, array $context): void {
+        \BleedingDeacons\WpMocks\WpState::$logs[] = [$channel, $level, $message, $context];
+    }
+));
 
 // Makes plugins_url()/plugin_dir_url() answer with Amber's own path.
 WpState::$pluginSlug = 'amber';

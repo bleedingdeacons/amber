@@ -18,7 +18,7 @@ use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
 use Unity\Groups\Interfaces\GroupFactory;
 
-use Amber\Logger\HasLogger;
+use Scribe\HasLogger;
 
 use WP_Post;
 use WP_Query;
