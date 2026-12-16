@@ -34,6 +34,13 @@ define('AMBER_VERSION', $amber_plugin_data['Version']);
 define('AMBER_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('AMBER_PLUGIN_URL', plugin_dir_url(__FILE__));
 
+// Composer's autoloader, which the production build ships in vendor/. It
+// supplies Scribe, the library Amber logs through.
+$amber_autoloader = AMBER_PLUGIN_DIR . 'vendor/autoload.php';
+if (file_exists($amber_autoloader)) {
+    require_once $amber_autoloader;
+}
+
 // Autoloader for Amber namespace
 spl_autoload_register(function ($class) {
     try {
@@ -52,12 +59,12 @@ spl_autoload_register(function ($class) {
             require $file;
         }
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('amber')->error('Amber Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('amber')->error('Amber Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Amber Autoloader Error: ' . $e->getMessage());
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('amber')->critical('Amber Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('amber')->critical('Amber Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Amber Autoloader Fatal Error: ' . $e->getMessage());
     }
 });
@@ -89,8 +96,8 @@ add_action('unity/loaded', function ($unityContainer) {
 
         do_action('amber/loaded', \Amber\Plugin::getContainer());
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('amber')->error('Amber Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('amber')->error('Amber Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Amber Plugin Initialization Error: ' . $e->getMessage());
 
         if (is_admin()) {
@@ -105,8 +112,8 @@ add_action('unity/loaded', function ($unityContainer) {
 
         return;
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('amber')->critical('Amber Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('amber')->critical('Amber Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Amber Plugin Fatal Error: ' . $e->getMessage());
 
         if (is_admin()) {
