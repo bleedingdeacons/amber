@@ -6,8 +6,8 @@
  * Version: 2.6.4
  * Build date: 2026/05/31
  * Requires at least: 6.0
- * Requires PHP: 8.6
- * Requires Plugins: unity, sentinel, scrutiny
+ * Requires PHP: 8.5
+ * Requires Plugins: unity, scrutiny
  * GitHub Plugin URI: https://github.com/bleedingdeacons/amber
  * GitHub Branch: main
  * Author: The Bleeding Deacons
