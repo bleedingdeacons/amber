@@ -119,6 +119,7 @@ class MemberAdmin
                 $newColumns['twelfth'] = 'Twelfth';
                 $newColumns['responder'] = 'Responder';
                 $newColumns['certification'] = 'Certification';
+                $newColumns['panellist'] = 'Is Panellist?';
             } else {
                 $newColumns[$key] = $value;
             }
@@ -221,6 +222,10 @@ class MemberAdmin
                 echo '<span style="color: ' . esc_attr($this->certificationColour($certification)) . ';">'
                     . esc_html($certification->label())
                     . '</span>';
+                break;
+
+            case 'panellist':
+                echo $member->isTelephonePanellist() ? '<span style="color: green;">✓ Yes</span>' : '<span style="color: gray;">✗ No</span>';
                 break;
         }
     }

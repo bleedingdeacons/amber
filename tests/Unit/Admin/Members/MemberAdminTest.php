@@ -70,6 +70,7 @@ beforeEach(function () {
             'getHomeGroup' => 0,
             'isTwelfthStepper' => false,
             'isTelephoneResponder' => false,
+            'isTelephonePanellist' => false,
             'getResponderCertification' => ResponderCertification::None,
         ];
 
@@ -122,7 +123,7 @@ describe('columns', function () {
             // The title is relabelled, since a member's title is their pseudonym.
             ->and($columns['title'])->toBe('Anonymous Name');
 
-        foreach (['service_position', 'rotation_date', 'gsr_status', 'homegroup', 'twelfth', 'responder', 'certification'] as $added) {
+        foreach (['service_position', 'rotation_date', 'gsr_status', 'homegroup', 'twelfth', 'responder', 'certification', 'panellist'] as $added) {
             expect($columns)->toHaveKey($added);
         }
         // Pre-existing columns survive.
@@ -155,6 +156,17 @@ describe('columns', function () {
         expect(($this->column)('twelfth'))->toContain('Yes')
             ->and(($this->column)('responder'))->toContain('Yes');
     });
+
+    it('says whether the member is a panellist', function (bool $isPanellist, string $expected) {
+        $this->members->method('findById')->willReturn(
+            ($this->member)(['isTelephonePanellist' => $isPanellist])
+        );
+
+        expect(($this->column)('panellist'))->toContain($expected);
+    })->with([
+        'a panellist'     => [true, 'Yes'],
+        'not a panellist' => [false, 'No'],
+    ]);
 
     it('links to the position in the service position column', function () {
         $this->members->method('findById')->willReturn(($this->member)(['getIntergroupPosition' => 7]));

@@ -600,6 +600,7 @@ if (!defined('ABSPATH')) {
                             <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
                             <tbody>
                             <tr><td><span class="field-name">Telephone responder</span></td><td>Toggle on to mark the member as available to take inbound helpline calls. No other fields are required.</td></tr>
+                            <tr><td><span class="field-name">Responder Panellist</span></td><td>Tick <strong>Yes</strong> if the member is a panellist. Only shown for a responder whose certification is <strong>Certified</strong>. The members list shows it under <strong>Is Panellist?</strong></td></tr>
                             </tbody>
                         </table>
                         <div class="callout info"><span class="callout-icon">💡</span><div>A telephone responder is <em>not</em> the same as a 12th stepper. A responder handles inbound helpline calls; a 12th stepper is available to go out and meet a newcomer. The two toggles are separate — set whichever roles apply. See <a href="#ahp-member-12th">Setting up a 12th Stepper</a>.</div></div>
