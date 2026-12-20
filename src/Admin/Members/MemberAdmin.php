@@ -212,13 +212,14 @@ class MemberAdmin
                 // The backing ACF field is hidden for non-responders, so
                 // every one of them reads as None. Showing "None" there
                 // would imply a responder who has not started, so a
-                // non-responder gets a dash instead.
-                if (!$member->isTelephoneResponder()) {
+                // non-responder gets a dash instead. A suspension stays in
+                // force without the role, so that is always shown.
+                $certification = $member->getResponderCertification();
+                if (!$member->isTelephoneResponder() && !$certification->isSuspended()) {
                     echo '<span style="color: gray;">—</span>';
                     break;
                 }
 
-                $certification = $member->getResponderCertification();
                 echo '<span style="color: ' . esc_attr($this->certificationColour($certification)) . ';">'
                     . esc_html($certification->label())
                     . '</span>';
@@ -235,6 +236,7 @@ class MemberAdmin
      *
      * Green only for a current certification: every earlier stage is still
      * in progress, so it reads amber (an action pending) rather than a pass.
+     * Red for a suspension.
      *
      * @param ResponderCertification $certification Stage to colour
      * @return string CSS colour keyword or hex value
@@ -247,6 +249,7 @@ class MemberAdmin
             ResponderCertification::InTraining,
             ResponderCertification::Pending => '#996800',
             ResponderCertification::None => 'gray',
+            ResponderCertification::Suspended => '#b32d2e',
         };
     }
 

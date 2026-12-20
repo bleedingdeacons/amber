@@ -260,7 +260,24 @@ describe('certification column', function () {
         'in training is in progress'  => [ResponderCertification::InTraining, '#996800'],
         'pending is in progress'      => [ResponderCertification::Pending, '#996800'],
         'none is neutral'             => [ResponderCertification::None, 'gray'],
+        'suspended stands out'        => [ResponderCertification::Suspended, '#b32d2e'],
     ]);
+
+    it('gives every certification stage a colour', function () {
+        foreach (ResponderCertification::cases() as $stage) {
+            expect((new \ReflectionMethod($this->admin, 'certificationColour'))->invoke($this->admin, $stage))
+                ->toBeString();
+        }
+    });
+
+    it('shows a suspension on somebody who is no longer a responder', function () {
+        $this->members->method('findById')->willReturn(($this->member)([
+            'isTelephoneResponder' => false,
+            'getResponderCertification' => ResponderCertification::Suspended,
+        ]));
+
+        expect(($this->column)('certification'))->toContain('Suspended');
+    });
 });
 
 // ── sorting ──────────────────────────────────────────────────────
