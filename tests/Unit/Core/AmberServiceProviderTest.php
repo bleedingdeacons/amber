@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Amber\Tests\Unit\Core;
 
+use Amber\Admin\Members\MemberSortValues;
+use Amber\Admin\Positions\PositionSortValues;
+use Amber\Managers\SortValueRefresher;
 use Amber\Admin\DeveloperDashboard;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
@@ -62,6 +65,9 @@ const AMBER_SERVICES = [
     IntergroupMeetingDashboard::class => IntergroupMeetingDashboard::class,
     ReportsAdmin::class               => ReportsAdmin::class,
     DeveloperDashboard::class         => DeveloperDashboard::class,
+    MemberSortValues::class           => MemberSortValues::class,
+    PositionSortValues::class         => PositionSortValues::class,
+    SortValueRefresher::class         => SortValueRefresher::class,
 ];
 
 it('registers every amber service', function () {

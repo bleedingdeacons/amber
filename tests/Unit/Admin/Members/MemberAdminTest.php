@@ -15,7 +15,6 @@ use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\ResponderCertification;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
-use WP_Post;
 use WP_Query;
 
 /*
@@ -27,9 +26,7 @@ use WP_Query;
  * wrong meta key, a search that quietly drops the position and home-group
  * matches it exists to add.
  *
- * The sort keys are precomputed into postmeta on save (WordPress cannot
- * order by a value that lives behind a factory), so those writes are
- * asserted directly.
+ * MemberSortValuesTest covers the values the list sorts by.
  */
 
 covers(MemberAdmin::class);
@@ -104,7 +101,6 @@ it('registers its list table hooks', function () {
     $this->assertHookAdded('manage_' . MEMBER_ADMIN_TYPE . '_posts_columns');
     $this->assertHookAdded('manage_' . MEMBER_ADMIN_TYPE . '_posts_custom_column');
     $this->assertHookAdded('manage_edit-' . MEMBER_ADMIN_TYPE . '_sortable_columns');
-    $this->assertHookAdded('save_post_' . MEMBER_ADMIN_TYPE);
     $this->assertHookAdded('restrict_manage_posts');
     $this->assertHookAdded('pre_get_posts');
 });
@@ -457,99 +453,5 @@ describe('extended search', function () {
         $this->admin->extendSearch($query);
 
         expect($this->wpdb->queries)->toBe([]);
-    });
-});
-
-// ── sort metadata ────────────────────────────────────────────────
-describe('sort metadata', function () {
-    it('precomputes every sort key when saving a member', function () {
-        $meeting = $this->createMock(Meeting::class);
-        $meeting->method('getId')->willReturn(99);
-
-        $this->members->method('findById')->willReturn(($this->member)([
-            'isGsr' => true,
-            'getIntergroupPosition' => 7,
-            'getIntergroupPositionRotation' => '01/03/2027',
-            'getHomeGroup' => 3,
-        ]));
-        $this->positions->method('createFromSource')->willReturn(($this->position)('Treasurer'));
-        $this->groups->method('createFromSource')->willReturn(($this->group)('Tuesday Group', [$meeting]));
-
-        $this->admin->updateMemberMetadata(42);
-
-        $meta = WpState::$postMeta[42];
-        expect($meta['_member_gsr_sort'])->toBe(1)
-            ->and($meta['_member_position_sort_name'])->toBe('treasurer', 'lower-cased for a stable sort')
-            // d/m/Y is reordered so a string sort is a chronological sort.
-            ->and($meta['_member_rotation_date_sort'])->toBe('2027-03-01')
-            ->and($meta['_member_homegroup_sort_name'])->toBe('tuesday group');
-    });
-
-    it('sorts a member with nothing set last', function () {
-        $this->members->method('findById')->willReturn(($this->member)());
-        $this->positions->method('createFromSource')->willReturn(null);
-        $this->groups->method('createFromSource')->willReturn(null);
-
-        $this->admin->updateMemberMetadata(42);
-
-        $meta = WpState::$postMeta[42];
-        expect($meta['_member_gsr_sort'])->toBe(0)
-            // A sentinel that sorts after every real name.
-            ->and($meta['_member_position_sort_name'])->toBe('zzz_none')
-            ->and($meta['_member_rotation_date_sort'])->toBe('zzz_none')
-            ->and($meta['_member_homegroup_sort_name'])->toBe('zzz_none');
-    });
-
-    it('stores an unparseable rotation date as given', function () {
-        $this->members->method('findById')->willReturn(
-            ($this->member)(['getIntergroupPositionRotation' => 'sometime soon'])
-        );
-        $this->positions->method('createFromSource')->willReturn(null);
-        $this->groups->method('createFromSource')->willReturn(null);
-
-        $this->admin->updateMemberMetadata(42);
-
-        expect(WpState::$postMeta[42]['_member_rotation_date_sort'])->toBe('sometime soon');
-    });
-
-    it('writes no metadata for a member that cannot be loaded', function () {
-        $this->members->method('findById')->willReturn(null);
-
-        $this->admin->updateMemberMetadata(42);
-
-        expect(WpState::$postMeta)->not->toHaveKey(42);
-    });
-
-    it('recomputes the sort keys on save', function () {
-        $this->members->method('findById')->willReturn(($this->member)());
-        $this->positions->method('createFromSource')->willReturn(null);
-        $this->groups->method('createFromSource')->willReturn(null);
-
-        $this->admin->updateMemberMetadataOnSave(42, new WP_Post(['ID' => 42]), true);
-
-        expect(WpState::$postMeta[42])->toHaveKey('_member_gsr_sort');
-    });
-
-    it('ignores an ajax save', function () {
-        // ACF fires save_post over AJAX mid-edit; recomputing then would use
-        // half-written field values.
-        WpState::$doingAjax = true;
-        $this->members->expects($this->never())->method('findById');
-
-        $this->admin->updateMemberMetadataOnSave(42, new WP_Post(['ID' => 42]), true);
-
-        expect(WpState::$postMeta)->not->toHaveKey(42);
-    });
-
-    it('can backfill every member at once', function () {
-        $this->members->method('findAll')->willReturn([
-            ($this->member)(['getId' => 1]),
-            ($this->member)(['getId' => 2]),
-        ]);
-        $this->members->method('findById')->willReturn(($this->member)());
-        $this->positions->method('createFromSource')->willReturn(null);
-        $this->groups->method('createFromSource')->willReturn(null);
-
-        expect($this->admin->setupAllMembersMetadata())->toBe(2);
     });
 });

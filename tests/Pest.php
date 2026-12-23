@@ -41,6 +41,7 @@ pest()->extend(AmberTestCase::class)->in(
     'Unit/Shortcodes',
     'Unit/Managers/IntergroupManagerTest.php',
     'Unit/Managers/PositionShortcodeRendererTest.php',
+    'Unit/Managers/SortValueRefresherTest.php',
     'Unit/PluginTest.php',
     'Unit/SupportClassesTest.php',
     'Unit/SupportClassesExtraTest.php',

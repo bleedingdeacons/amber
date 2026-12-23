@@ -21,6 +21,7 @@ use Amber\Admin\Meetings\MeetingAdmin;
 use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberAdmin;
+use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Members\MemberPasswordAdmin;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
@@ -29,11 +30,13 @@ use Amber\Admin\Committees\CommitteeAssignmentController;
 use Amber\Admin\Committees\CommitteeTree;
 use Amber\Admin\Positions\PositionDashboard;
 use Amber\Admin\Positions\PositionNameValidator;
+use Amber\Admin\Positions\PositionSortValues;
 use Amber\Managers\FrontPageManager;
 use Amber\Managers\IntergroupManager;
 use Amber\Managers\MeetingReconciler;
 use Amber\Managers\PositionShortcodeRenderer;
 use Amber\Managers\PostTitleSyncer;
+use Amber\Managers\SortValueRefresher;
 use Amber\Services\ShortcodeService;
 use Amber\Shortcodes\TodaysMeetingsShortcode;
 use Psr\Container\ContainerInterface;
@@ -186,10 +189,33 @@ class AmberServiceProvider
 
         $container->register(PositionAdmin::class, function (ContainerInterface $c) {
             return new PositionAdmin(
-                $c->get(Configuration::class),
                 $c->get(PostTypes::class),
+                $c->get(PositionViewFactory::class)
+            );
+        });
+
+        $container->register(PositionSortValues::class, function (ContainerInterface $c) {
+            return new PositionSortValues(
                 $c->get(PositionViewFactory::class),
                 $c->get(PositionRepository::class)
+            );
+        });
+
+        $container->register(MemberSortValues::class, function (ContainerInterface $c) {
+            return new MemberSortValues(
+                $c->get(PositionFactory::class),
+                $c->get(MemberRepository::class),
+                $c->get(GroupFactory::class)
+            );
+        });
+
+        $container->register(SortValueRefresher::class, function (ContainerInterface $c) {
+            return new SortValueRefresher(
+                $c->get(Configuration::class),
+                $c->get(PostTypes::class),
+                $c->get(MemberRepository::class),
+                $c->get(MemberSortValues::class),
+                $c->get(PositionSortValues::class)
             );
         });
 

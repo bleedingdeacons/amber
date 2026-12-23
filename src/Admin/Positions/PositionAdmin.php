@@ -10,28 +10,17 @@ if (!defined('ABSPATH')) {
 }
 
 use Amber\Core\PostTypes;
-use Unity\Core\Interfaces\Configuration;
-use Unity\Members\Interfaces\Member;
-use Unity\Positions\Interfaces\Position;
-use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
 use Unity\Positions\Interfaces\PositionView;
 
-use WP_Post;
 use WP_Query;
 use function add_action;
 use function add_filter;
-use function delete_post_meta;
 use function esc_attr;
 use function esc_html;
 use function esc_url;
 use function get_edit_post_link;
-use function get_field;
 use function is_admin;
-use function maybe_unserialize;
-use function update_post_meta;
-use function wp_doing_ajax;
-use const DOING_AUTOSAVE;
 
 /**
  * Position Admin
@@ -40,55 +29,20 @@ use const DOING_AUTOSAVE;
  */
 class PositionAdmin
 {
-    private PositionViewFactory $positionViewFactory;
-    private PositionRepository $positionRepository;
-    /** @var array<string, mixed> */
-    private readonly array $member_config;
-
     /**
-     * Constructor
-     *
+     * @param PostTypes $postTypes The post type each model is stored as
      * @param PositionViewFactory $positionViewFactory Position view factory
-     * @param PositionRepository $positionRepository Position repository
      */
     public function __construct(
-        Configuration $configuration,
         private readonly PostTypes $postTypes,
-        PositionViewFactory $positionViewFactory,
-        PositionRepository $positionRepository
+        private readonly PositionViewFactory $positionViewFactory
     ) {
-        $this->positionViewFactory = $positionViewFactory;
-        $this->positionRepository = $positionRepository;
-
-        $this->member_config = $configuration->getConfig(Member::class) ?? [];
-
         add_filter('manage_' . $this->postTypes->position() . '_posts_columns', [$this, 'addCustomColumns']);
         add_action('manage_' . $this->postTypes->position() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
         add_filter('manage_edit-' . $this->postTypes->position() . '_sortable_columns', [$this, 'makeColumnsSortable']);
         add_filter('pre_get_posts', [$this, 'handleCustomColumnSorting']);
         add_action('pre_get_posts', [$this, 'extendSearch']);
-        add_action('save_post_' . $this->postTypes->position(), [$this, 'updatePositionMetadataOnSave'], 10, 3);
-        add_action('save_post_' . $this->postTypes->member(), [$this, 'updateMemberPositionMetadata'], 10, 3);
         add_action('admin_head', [$this, 'addAdminColumnStyles']);
-    }
-
-    /**
-     * Set up metadata for all positions
-     *
-     * @return int Number of positions updated
-     */
-    public function setupAllPositionsMetadata(): int
-    {
-        $positions = $this->positionRepository->findAll();
-        $count = 0;
-
-        foreach ($positions as $position) {
-            $positionId = $position->getId();
-            $this->updatePositionMetadata($positionId);
-            $count++;
-        }
-
-        return $count;
     }
 
     /**
@@ -212,25 +166,13 @@ class PositionAdmin
     }
 
     /**
-     * Check if a position is the Archivist role (permanent tenure, no rotation)
-     *
-     * @param PositionView $positionView Position view object
-     * @return bool
-     */
-    private function isArchivist(PositionView $positionView): bool
-    {
-        $description = $positionView->getDescription() ?? '';
-        return strcasecmp(trim($description), 'Archivist') === 0;
-    }
-
-    /**
      * Display the rotation date for the position
      *
      * @param PositionView $positionView Position view object
      */
     private function displayRotationDate(PositionView $positionView): void
     {
-        if ($this->isArchivist($positionView)) {
+        if (PositionSortValues::isArchivist($positionView)) {
             echo '<em>N/A</em>';
             return;
         }
@@ -261,7 +203,7 @@ class PositionAdmin
      */
     private function displayRotationStatus(PositionView $positionView): void
     {
-        if ($this->isArchivist($positionView)) {
+        if (PositionSortValues::isArchivist($positionView)) {
             echo '<span class="status-tenure"><span class="dashicons dashicons-awards"></span> Tenure</span>';
             return;
         }
@@ -416,190 +358,5 @@ class PositionAdmin
             $query->set('s', '');
             $query->set('post__in', $allMatchIds);
         }
-    }
-
-    /**
-     * Update position metadata when a position is saved
-     *
-     * @param int $postId The position post ID
-     * @param WP_Post $post The position post object
-     * @param bool $update Whether this is an update or a new post
-     */
-    public function updatePositionMetadataOnSave(int $postId, WP_Post $post, bool $update): void
-    {
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return;
-        }
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        $this->updatePositionMetadata($postId);
-    }
-
-    /**
-     * Update position metadata when a member is saved
-     *
-     * @param int $postId The member post ID
-     * @param WP_Post $post The member post object
-     * @param bool $update Whether this is an update or a new post
-     */
-    public function updateMemberPositionMetadata(int $postId, WP_Post $post, bool $update): void
-    {
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return;
-        }
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        $positionId = get_field($this->member_config['FIELD_INTERGROUP_POSITION'], $postId);
-
-        if ($positionId) {
-            if (is_string($positionId) && strpos($positionId, 'a:') === 0) {
-                $positionId = maybe_unserialize($positionId);
-            }
-
-            if (is_array($positionId)) {
-                foreach ($positionId as $pid) {
-                    $this->updatePositionMetadata((int)$pid);
-                }
-            } else {
-                $this->updatePositionMetadata((int)$positionId);
-            }
-        }
-    }
-
-    /**
-     * Update all metadata for a position
-     *
-     * @param int $positionId The position ID
-     */
-    public function updatePositionMetadata(int $positionId): void
-    {
-        $positionView = $this->positionViewFactory->createFrom($positionId);
-        if (!$positionView) {
-            return;
-        }
-
-        // Clear all computed sort keys first to prevent duplicate meta rows
-        delete_post_meta($positionId, '_position_member_name');
-        delete_post_meta($positionId, '_position_member_id');
-        delete_post_meta($positionId, '_position_email');
-        delete_post_meta($positionId, '_rotation_status');
-        delete_post_meta($positionId, '_rotation_sort_key');
-        delete_post_meta($positionId, '_has_rotation_date');
-        delete_post_meta($positionId, '_rotation_date_sortable');
-        delete_post_meta($positionId, '_months_until_rotation');
-
-        $this->updateMemberNameMetadata($positionId, $positionView);
-        $this->updatePositionEmailMetadata($positionId, $positionView);
-        $this->updateRotationStatusMetadata($positionId, $positionView);
-    }
-
-    /**
-     * Update member name metadata for a position (for alphabetical sorting)
-     *
-     * @param int $positionId The position ID
-     * @param PositionView $positionView The position view object
-     */
-    private function updateMemberNameMetadata(int $positionId, PositionView $positionView): void
-    {
-        $members = $positionView->getMembers();
-
-        if ($positionView->isVacant() || empty($members)) {
-            update_post_meta($positionId, '_position_member_name', 'zzz_vacant');
-            delete_post_meta($positionId, '_position_member_id');
-            return;
-        }
-
-        $names = [];
-        $ids = [];
-        foreach ($members as $member) {
-            $names[] = $member->getAnonymousName();
-            $ids[] = $member->getId();
-        }
-
-        // Sort key uses first member name for consistent ordering
-        update_post_meta($positionId, '_position_member_name', strtolower($names[0]));
-        update_post_meta($positionId, '_position_member_id', implode(',', $ids));
-    }
-
-    /**
-     * Update position email metadata for sortability
-     *
-     * @param int $positionId The position ID
-     * @param PositionView $positionView The position view object
-     */
-    private function updatePositionEmailMetadata(int $positionId, PositionView $positionView): void
-    {
-        $positionEmail = $positionView->getPositionEmail();
-
-        if ($positionEmail) {
-            update_post_meta($positionId, '_position_email', strtolower($positionEmail));
-        } else {
-            delete_post_meta($positionId, '_position_email');
-        }
-    }
-
-    /**
-     * Update rotation status metadata for a position
-     *
-     * @param int $positionId The position ID
-     * @param PositionView $positionView The position view object
-     */
-    private function updateRotationStatusMetadata(int $positionId, PositionView $positionView): void
-    {
-        if ($this->isArchivist($positionView)) {
-            update_post_meta($positionId, '_rotation_status', 'tenure');
-            update_post_meta($positionId, '_rotation_sort_key', 10000);
-            delete_post_meta($positionId, '_has_rotation_date');
-            delete_post_meta($positionId, '_rotation_date_sortable');
-            delete_post_meta($positionId, '_months_until_rotation');
-            return;
-        }
-
-        if ($positionView->isVacant()) {
-            update_post_meta($positionId, '_rotation_status', 'vacant');
-            update_post_meta($positionId, '_rotation_sort_key', 0);
-            delete_post_meta($positionId, '_has_rotation_date');
-            delete_post_meta($positionId, '_rotation_date_sortable');
-            delete_post_meta($positionId, '_months_until_rotation');
-            return;
-        }
-
-        $rotationDate = $positionView->getRotationDate();
-        if (!$rotationDate) {
-            update_post_meta($positionId, '_rotation_status', 'unknown');
-            update_post_meta($positionId, '_rotation_sort_key', 9999);
-            delete_post_meta($positionId, '_has_rotation_date');
-            delete_post_meta($positionId, '_rotation_date_sortable');
-            delete_post_meta($positionId, '_months_until_rotation');
-            return;
-        }
-
-        update_post_meta($positionId, '_has_rotation_date', '1');
-        update_post_meta($positionId, '_rotation_date_sortable', $rotationDate->format('Y-m-d'));
-
-        $months = $positionView->getMonthsUntilRotation();
-
-        if ($months < 0) {
-            update_post_meta($positionId, '_rotation_status', 'overdue');
-            // Overdue: sort by how overdue (more overdue = lower number = higher in list)
-            update_post_meta($positionId, '_rotation_sort_key', 1);
-        } elseif ($months === 0) {
-            update_post_meta($positionId, '_rotation_status', 'due');
-            update_post_meta($positionId, '_rotation_sort_key', 2);
-        } elseif ($months <= 3) {
-            update_post_meta($positionId, '_rotation_status', 'soon');
-            // Soon: 100 + months so 1 month = 101, 3 months = 103
-            update_post_meta($positionId, '_rotation_sort_key', 100 + $months);
-        } else {
-            update_post_meta($positionId, '_rotation_status', 'normal');
-            // Normal: 100 + months so 12 months = 112, 24 months = 124
-            update_post_meta($positionId, '_rotation_sort_key', 100 + $months);
-        }
-
-        update_post_meta($positionId, '_months_until_rotation', $months);
     }
 }

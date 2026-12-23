@@ -60,6 +60,16 @@ it('boots the container and wires the admin menu on init', function () {
     $this->assertHookAdded('init');
 });
 
+it('keeps the sort values up to date outside the admin too', function () {
+    // The API, cron and WP-CLI save members and positions as well.
+    WpState::$isAdmin = false;
+
+    Plugin::init($this->mockContainer());
+
+    $this->assertHookAdded('save_post_intergroup-member');
+    $this->assertHookAdded('shutdown');
+});
+
 it('is idempotent on a second init', function () {
     $first = $this->mockContainer();
     Plugin::init($first);

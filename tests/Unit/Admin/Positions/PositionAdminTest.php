@@ -5,15 +5,10 @@ declare(strict_types=1);
 namespace Amber\Tests\Unit\Admin\Positions;
 
 use Amber\Admin\Positions\PositionAdmin;
-use BleedingDeacons\WpMocks\WpState;
 use DateTime;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Positions\Interfaces\Position;
-use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionView;
 use Unity\Positions\Interfaces\PositionViewFactory;
-use WP_Post;
 use WP_Query;
 
 /*
@@ -28,29 +23,18 @@ use WP_Query;
  * Archivist is deliberately special: it is a permanent tenure with no
  * rotation, so it must never appear as overdue.
  *
- * Sorting works off precomputed meta, including a numeric sort key that
- * deliberately parks vacant positions first and tenure last.
+ * PositionSortValuesTest covers the values the list sorts by.
  */
 
 covers(PositionAdmin::class);
 
 const POSITION_ADMIN_TYPE = 'intergroup-position';
-const POSITION_ADMIN_MEMBER_TYPE = 'intergroup-member';
 const POSITION_ADMIN_ID = 7;
 
 beforeEach(function () {
-    $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
-        Member::class => [
-            'FIELD_INTERGROUP_POSITION' => 'service-layout-group_intergroup-position',
-        ],
-        default => [],
-    });
-
     $this->viewFactory = $this->createMock(PositionViewFactory::class);
-    $this->repository = $this->createMock(PositionRepository::class);
 
-    $this->admin = new PositionAdmin($config, $this->postTypes(), $this->viewFactory, $this->repository);
+    $this->admin = new PositionAdmin($this->postTypes(), $this->viewFactory);
 
     $this->member = function (int $id, string $name): Member {
         $member = $this->createMock(Member::class);
@@ -95,9 +79,6 @@ beforeEach(function () {
 describe('registration and columns', function () {
     it('registers its list table hooks', function () {
         $this->assertHookAdded('manage_' . POSITION_ADMIN_TYPE . '_posts_columns');
-        $this->assertHookAdded('save_post_' . POSITION_ADMIN_TYPE);
-        // A member save also refreshes the position they hold.
-        $this->assertHookAdded('save_post_' . POSITION_ADMIN_MEMBER_TYPE);
         $this->assertHookAdded('admin_head');
     });
 
@@ -297,136 +278,6 @@ describe('sorting', function () {
 
         expect($query->get('meta_query'))->toBe('');
     });
-});
-
-// ── metadata ─────────────────────────────────────────────────────
-describe('metadata', function () {
-    it('precomputes its sort keys when a position is saved', function () {
-        ($this->useView)(($this->view)());
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        $meta = WpState::$postMeta[POSITION_ADMIN_ID];
-        expect($meta['_position_member_name'])->toBe('anonymous alex')
-            ->and($meta['_position_member_id'])->toBe('1')
-            ->and($meta['_position_email'])->toBe('treasurer@example.test');
-    });
-
-    it("records every holder's id for a job share", function () {
-        ($this->useView)(($this->view)([
-            'getMembers' => [($this->member)(1, 'Anonymous Alex'), ($this->member)(2, 'Anonymous Sam')],
-        ]));
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        expect(WpState::$postMeta[POSITION_ADMIN_ID]['_position_member_id'])->toBe('1,2');
-    });
-
-    it('sorts a vacant position after every named holder', function () {
-        ($this->useView)(($this->view)(['isVacant' => true, 'getMembers' => []]));
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        $meta = WpState::$postMeta[POSITION_ADMIN_ID];
-        expect($meta['_position_member_name'])->toBe('zzz_vacant')
-            // ...but first by urgency, because a vacancy needs filling.
-            ->and($meta['_rotation_sort_key'])->toBe(0)
-            ->and($meta['_rotation_status'])->toBe('vacant');
-    });
-
-    it('sorts the archivist last by urgency', function () {
-        ($this->useView)(($this->view)(['getDescription' => 'Archivist']));
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        $meta = WpState::$postMeta[POSITION_ADMIN_ID];
-        expect($meta['_rotation_status'])->toBe('tenure')
-            ->and($meta['_rotation_sort_key'])->toBe(10000);
-    });
-
-    it('sorts an occupied position with no date near the end', function () {
-        ($this->useView)(($this->view)(['getRotationDate' => null]));
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        $meta = WpState::$postMeta[POSITION_ADMIN_ID];
-        expect($meta['_rotation_status'])->toBe('unknown')
-            ->and($meta['_rotation_sort_key'])->toBe(9999);
-    });
-
-    it('stores no email key for a position without an email', function () {
-        ($this->useView)(($this->view)(['getPositionEmail' => '']));
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        expect(WpState::$postMeta[POSITION_ADMIN_ID] ?? [])->not->toHaveKey('_position_email');
-    });
-
-    it('writes nothing for a position with no view', function () {
-        $this->viewFactory->method('createFrom')->willReturn(null);
-
-        $this->admin->updatePositionMetadata(POSITION_ADMIN_ID);
-
-        expect(WpState::$postMeta)->not->toHaveKey(POSITION_ADMIN_ID);
-    });
-
-    it('recomputes the metadata on save', function () {
-        ($this->useView)(($this->view)());
-
-        $this->admin->updatePositionMetadataOnSave(POSITION_ADMIN_ID, new WP_Post(['ID' => POSITION_ADMIN_ID]), true);
-
-        expect(WpState::$postMeta[POSITION_ADMIN_ID])->toHaveKey('_position_member_name');
-    });
-
-    it('ignores an ajax save', function () {
-        WpState::$doingAjax = true;
-        $this->viewFactory->expects($this->never())->method('createFrom');
-
-        $this->admin->updatePositionMetadataOnSave(POSITION_ADMIN_ID, new WP_Post(['ID' => POSITION_ADMIN_ID]), true);
-
-        expect(WpState::$postMeta)->not->toHaveKey(POSITION_ADMIN_ID);
-    });
-});
-
-// ── member save refreshes the position they hold ─────────────────
-describe('member save', function () {
-    it('refreshes the position the member holds', function () {
-        $this->setField(50, 'service-layout-group_intergroup-position', POSITION_ADMIN_ID);
-        ($this->useView)(($this->view)());
-
-        $this->admin->updateMemberPositionMetadata(50, new WP_Post(['ID' => 50]), true);
-
-        expect(WpState::$postMeta)->toHaveKey(POSITION_ADMIN_ID);
-    });
-
-    it('refreshes each position for a member holding several', function () {
-        // ACF returns an array when the field allows multiple selections.
-        $this->setField(50, 'service-layout-group_intergroup-position', [7, 8]);
-        ($this->useView)(($this->view)());
-
-        $this->admin->updateMemberPositionMetadata(50, new WP_Post(['ID' => 50]), true);
-
-        expect(WpState::$postMeta)->toHaveKey(7)
-            ->toHaveKey(8);
-    });
-
-    it('writes nothing for a member with no position', function () {
-        $this->setField(50, 'service-layout-group_intergroup-position', null);
-        $this->viewFactory->expects($this->never())->method('createFrom');
-
-        $this->admin->updateMemberPositionMetadata(50, new WP_Post(['ID' => 50]), true);
-
-        expect(WpState::$postMeta)->toBe([]);
-    });
-});
-
-it('can backfill every position at once', function () {
-    $position = $this->createMock(Position::class);
-    $position->method('getId')->willReturn(POSITION_ADMIN_ID);
-    $this->repository->method('findAll')->willReturn([$position, $position]);
-    ($this->useView)(($this->view)());
-
-    expect($this->admin->setupAllPositionsMetadata())->toBe(2);
 });
 
 // ── extended search (by current member name) ─────────────────────

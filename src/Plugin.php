@@ -21,6 +21,7 @@ use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberPasswordAdmin;
 use Amber\Admin\Members\MemberAdmin;
+use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
 use Amber\Admin\Positions\PositionAdmin;
@@ -28,12 +29,14 @@ use Amber\Admin\Committees\CommitteeAssignmentController;
 use Amber\Admin\Committees\CommitteeTree;
 use Amber\Admin\Positions\PositionDashboard;
 use Amber\Admin\Positions\PositionNameValidator;
+use Amber\Admin\Positions\PositionSortValues;
 use Amber\Core\AmberServiceProvider;
 use Amber\Core\MenuRegistrar;
 use Amber\Core\PostTypes;
 use Amber\Managers\FrontPageManager;
 use Amber\Managers\IntergroupManager;
 use Amber\Managers\PositionShortcodeRenderer;
+use Amber\Managers\SortValueRefresher;
 use Amber\Services\ShortcodeService;
 use Amber\Shortcodes\TodaysMeetingsShortcode;
 use Psr\Container\ContainerInterface;
@@ -94,6 +97,10 @@ class Plugin
 
         // Initialize IntergroupManager (hooks and meta updates)
         self::$container->get(IntergroupManager::class);
+
+        // Not only in the admin: the API, cron and WP-CLI save members and
+        // positions too, and the lists have to sort by what they saved.
+        self::$container->get(SortValueRefresher::class);
 
         // Initialize FrontPageManager (hooks and meta updates)
         self::$container->get(FrontPageManager::class);
@@ -183,13 +190,13 @@ class Plugin
         }
 
         try {
-            /** @var PositionAdmin $positionAdmin */
-            $positionAdmin = self::getContainer()->get(PositionAdmin::class);
-            $positionCount = $positionAdmin->setupAllPositionsMetadata();
+            /** @var PositionSortValues $positions */
+            $positions = self::getContainer()->get(PositionSortValues::class);
+            $positionCount = $positions->updateAll();
 
-            /** @var MemberAdmin $memberAdmin */
-            $memberAdmin = self::getContainer()->get(MemberAdmin::class);
-            $memberCount = $memberAdmin->setupAllMembersMetadata();
+            /** @var MemberSortValues $members */
+            $members = self::getContainer()->get(MemberSortValues::class);
+            $memberCount = $members->updateAll();
 
             self::logInfo('Amber migration complete', [
                 'from'              => $storedVersion ?: '(none)',

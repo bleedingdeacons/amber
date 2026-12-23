@@ -17,5 +17,6 @@ it('logs through Scribe on its own channel', function (string $class, string $ch
     expect($logChannel->invoke(null))->toBe($channel);
 })->with([
     'MemberAdmin' => [\Amber\Admin\Members\MemberAdmin::class, 'amber'],
+    'SortValueRefresher' => [\Amber\Managers\SortValueRefresher::class, 'amber'],
     'Plugin' => [\Amber\Plugin::class, 'amber'],
 ]);
