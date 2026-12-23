@@ -43,14 +43,11 @@ beforeEach(function () {
     $config->method('getConfig')->willReturnCallback(static function (string $key): array {
         return match ($key) {
             Member::class => [
-                'POST_TYPE'                  => MEMBER_ADMIN_TYPE,
                 'FIELD_INTERGROUP_POSITION'  => 'service-layout-group_intergroup-position',
                 'FIELD_HOME_GROUP'           => 'home-layout-group_home-group',
                 'FIELD_HOMEGROUP_GSR'        => 'home-layout-group_homegroup-gsr',
             ],
-            Position::class => ['POST_TYPE' => MEMBER_ADMIN_POSITION_TYPE],
-            Group::class    => ['POST_TYPE' => MEMBER_ADMIN_GROUP_TYPE],
-            default         => [],
+            default => [],
         };
     });
 
@@ -58,7 +55,7 @@ beforeEach(function () {
     $this->positions = $this->createMock(PositionFactory::class);
     $this->groups = $this->createMock(GroupFactory::class);
 
-    $this->admin = new MemberAdmin($config, $this->positions, $this->members, $this->groups);
+    $this->admin = new MemberAdmin($config, $this->postTypes(), $this->positions, $this->members, $this->groups);
 
     /** A member with the getters the list table reads. */
     $this->member = function (array $overrides = []): Member {

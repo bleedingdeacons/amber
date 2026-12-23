@@ -30,6 +30,7 @@ use Amber\Admin\Positions\PositionDashboard;
 use Amber\Admin\Positions\PositionNameValidator;
 use Amber\Core\AmberServiceProvider;
 use Amber\Core\MenuRegistrar;
+use Amber\Core\PostTypes;
 use Amber\Managers\FrontPageManager;
 use Amber\Managers\IntergroupManager;
 use Amber\Managers\PositionShortcodeRenderer;
@@ -115,7 +116,9 @@ class Plugin
 
         // Initialize admin services
         if (is_admin()) {
-            add_action('admin_menu', [MenuRegistrar::class, 'registerMenus']);
+            /** @var PostTypes $postTypes */
+            $postTypes = self::$container->get(PostTypes::class);
+            add_action('admin_menu', fn () => MenuRegistrar::registerMenus($postTypes));
             add_action('admin_menu', [MenuRegistrar::class, 'registerHelpMenu'], 999);
 
             self::$container->get(PositionAdmin::class);

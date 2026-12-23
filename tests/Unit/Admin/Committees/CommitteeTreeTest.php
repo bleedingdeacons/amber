@@ -40,11 +40,7 @@ function selectFor(string $html, string $id): string
 
 beforeEach(function () {
     $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(
-        static fn (string $key): array => $key === Committee::class
-            ? ['TAXONOMY' => 'intergroup-committee']
-            : ['POST_TYPE' => 'intergroup-member']
-    );
+    $config->method('getConfig')->willReturnMap([[Committee::class, ['TAXONOMY' => 'intergroup-committee']]]);
 
     $this->committees = $this->createMock(CommitteeRepository::class);
     $this->members    = $this->createMock(MemberRepository::class);
@@ -53,7 +49,7 @@ beforeEach(function () {
     // unregistered branch overrides it.
     Functions\when('taxonomy_exists')->justReturn(true);
 
-    $this->tree = new CommitteeTree($config, $this->committees, $this->members);
+    $this->tree = new CommitteeTree($config, $this->postTypes(), $this->committees, $this->members);
 
     $this->committee = function (int $id, string $slug, string $name, int $parent = 0): Committee {
         $committee = $this->createMock(Committee::class);

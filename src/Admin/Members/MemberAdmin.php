@@ -9,8 +9,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
-use Unity\Groups\Interfaces\Group;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\ResponderCertification;
@@ -57,10 +57,6 @@ class MemberAdmin
     private GroupFactory $groupFactory;
     /** @var array<string, mixed> */
     private readonly array $member_config;
-    /** @var array<string, mixed> */
-    private readonly array $position_config;
-    /** @var array<string, mixed> */
-    private readonly array $group_config;
 
     /**
      * Initialize the admin table customizations
@@ -71,6 +67,7 @@ class MemberAdmin
      */
     public function __construct(
         Configuration $configuration,
+        private readonly PostTypes $postTypes,
         PositionFactory $positionFactory,
         MemberRepository $memberRepository,
         GroupFactory $groupFactory
@@ -80,12 +77,10 @@ class MemberAdmin
         $this->groupFactory = $groupFactory;
 
         $this->member_config = $configuration->getConfig(Member::class) ?? [];
-        $this->position_config = $configuration->getConfig(Position::class) ?? [];
-        $this->group_config = $configuration->getConfig(Group::class) ?? [];
 
-        add_filter('manage_' . $this->member_config['POST_TYPE'] . '_posts_columns', [$this, 'addCustomColumns']);
-        add_action('manage_' . $this->member_config['POST_TYPE'] . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
-        add_filter('manage_edit-' . $this->member_config['POST_TYPE'] . '_sortable_columns', [$this, 'makeSortableColumns']);
+        add_filter('manage_' . $this->postTypes->member() . '_posts_columns', [$this, 'addCustomColumns']);
+        add_action('manage_' . $this->postTypes->member() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
+        add_filter('manage_edit-' . $this->postTypes->member() . '_sortable_columns', [$this, 'makeSortableColumns']);
         add_action('pre_get_posts', [$this, 'handleCustomSorting']);
 
         // Extend search to include position name and home group name
@@ -96,7 +91,7 @@ class MemberAdmin
         add_action('pre_get_posts', [$this, 'filterByGsrStatus']);
 
         // Update sort metadata on save
-        add_action('save_post_' . $this->member_config['POST_TYPE'], [$this, 'updateMemberMetadataOnSave'], 10, 3);
+        add_action('save_post_' . $this->postTypes->member(), [$this, 'updateMemberMetadataOnSave'], 10, 3);
     }
 
     /**
@@ -276,7 +271,7 @@ class MemberAdmin
      */
     public function handleCustomSorting(WP_Query $query): void
     {
-        if (!is_admin() || !$query->is_main_query() || $query->get('post_type') !== $this->member_config['POST_TYPE']) {
+        if (!is_admin() || !$query->is_main_query() || $query->get('post_type') !== $this->postTypes->member()) {
             return;
         }
 
@@ -322,7 +317,7 @@ class MemberAdmin
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->member_config['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->member()) {
             return;
         }
 
@@ -351,12 +346,12 @@ class MemberAdmin
              WHERE p.post_type = %s
                AND p.post_status = 'publish'
                AND pm.meta_value LIKE %s",
-            $this->position_config['POST_TYPE'],
+            $this->postTypes->position(),
             $like
         ));
 
         self::logDebug('Matching positions', [
-            'POST_TYPE' => $this->position_config['POST_TYPE'],
+            'POST_TYPE' => $this->postTypes->position(),
             'positionIds' => $positionIds,
         ]);
 
@@ -366,12 +361,12 @@ class MemberAdmin
              WHERE post_type = %s
                AND post_status = 'publish'
                AND post_title LIKE %s",
-            $this->group_config['POST_TYPE'],
+            $this->postTypes->group(),
             $like
         ));
 
         self::logDebug('Matching groups', [
-            'POST_TYPE' => $this->group_config['POST_TYPE'],
+            'POST_TYPE' => $this->postTypes->group(),
             'groupIds' => $groupIds,
         ]);
 
@@ -442,7 +437,7 @@ class MemberAdmin
              WHERE post_type = %s
                AND post_status IN ('publish', 'draft', 'pending', 'private')
                AND post_title LIKE %s",
-            $this->member_config['POST_TYPE'],
+            $this->postTypes->member(),
             $like
         ));
 
@@ -471,7 +466,7 @@ class MemberAdmin
      */
     public function addGsrFilterDropdown(string $postType): void
     {
-        if ($postType !== $this->member_config['POST_TYPE']) {
+        if ($postType !== $this->postTypes->member()) {
             return;
         }
 
@@ -496,7 +491,7 @@ class MemberAdmin
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->member_config['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->member()) {
             return;
         }
 

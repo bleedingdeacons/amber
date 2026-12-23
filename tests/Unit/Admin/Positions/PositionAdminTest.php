@@ -42,17 +42,15 @@ beforeEach(function () {
     $config = $this->createMock(Configuration::class);
     $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
         Member::class => [
-            'POST_TYPE' => POSITION_ADMIN_MEMBER_TYPE,
             'FIELD_INTERGROUP_POSITION' => 'service-layout-group_intergroup-position',
         ],
-        Position::class => ['POST_TYPE' => POSITION_ADMIN_TYPE],
         default => [],
     });
 
     $this->viewFactory = $this->createMock(PositionViewFactory::class);
     $this->repository = $this->createMock(PositionRepository::class);
 
-    $this->admin = new PositionAdmin($config, $this->viewFactory, $this->repository);
+    $this->admin = new PositionAdmin($config, $this->postTypes(), $this->viewFactory, $this->repository);
 
     $this->member = function (int $id, string $name): Member {
         $member = $this->createMock(Member::class);

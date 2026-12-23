@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) {
 }
 
 use Amber\Core\MenuRegistrar;
+use Amber\Core\PostTypes;
 use Unity\Committees\Interfaces\Committee;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Configuration;
@@ -57,25 +58,11 @@ class CommitteeTree
 {
     public const PAGE_SLUG = 'amber-committees';
 
-    /**
-     * The submenu this screen is placed directly after.
-     *
-     * Matched by slug rather than by a hard-coded index: the Intergroup menu is
-     * filled by MenuRegistrar and by four other Amber admin classes on their
-     * own hooks, so the position of anything in it depends on load order.
-     * Finding the entry and inserting after it survives that; counting does
-     * not.
-     */
-    private const AFTER_SLUG = 'edit.php?post_type=intergroup-meeting';
-
     /** The right-hand pane's id for the members of no committee. */
     private const UNASSIGNED = 0;
 
     private CommitteeRepository $committees;
     private MemberRepository $members;
-
-    /** @var array<string, mixed> */
-    private readonly array $memberConfig;
 
     /** @var array<string, mixed> */
     private readonly array $committeeConfig;
@@ -127,12 +114,12 @@ class CommitteeTree
 
     public function __construct(
         Configuration $configuration,
+        private readonly PostTypes $postTypes,
         CommitteeRepository $committees,
         MemberRepository $members
     ) {
         $this->committees      = $committees;
         $this->members         = $members;
-        $this->memberConfig    = $configuration->getConfig(Member::class) ?? [];
         $this->committeeConfig = $configuration->getConfig(Committee::class) ?? [];
 
         add_action('admin_menu', [$this, 'registerPage'], 20);
@@ -179,12 +166,18 @@ class CommitteeTree
             return null;
         }
 
+        // Matched by slug rather than by a hard-coded index: the Intergroup menu
+        // is filled by MenuRegistrar and by four other Amber admin classes on
+        // their own hooks, so the position of anything in it depends on load
+        // order. Finding the entry and inserting after it survives that;
+        // counting does not.
+        $after = MenuRegistrar::listScreen($this->postTypes->intergroupMeeting());
         $offset = 0;
 
         foreach ($submenu[MenuRegistrar::MENU_SLUG] as $item) {
             $offset++;
 
-            if (is_array($item) && isset($item[2]) && $item[2] === self::AFTER_SLUG) {
+            if (is_array($item) && isset($item[2]) && $item[2] === $after) {
                 return $offset;
             }
         }
@@ -642,7 +635,7 @@ class CommitteeTree
     {
         return admin_url(
             'edit-tags.php?taxonomy=' . $this->committeeTaxonomy()
-            . '&post_type=' . (string) ($this->memberConfig['POST_TYPE'] ?? '')
+            . '&post_type=' . $this->postTypes->member()
         );
     }
 

@@ -10,7 +10,6 @@ if (!defined('ABSPATH')) {
 }
 
 use Closure;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Core\Interfaces\KeyValueStoreInterface;
 use WP_Post;
 
@@ -31,33 +30,19 @@ use function current_user_can;
  * knows what they mean; an edit box here would let somebody break a sign-in
  * link without knowing it was one.</p>
  *
- * <p>A model gets the box only when its implementation publishes a
- * `POST_TYPE` in Unity's configuration. TSML publishes none for locations,
- * which it edits inside the meeting screen, so locations have no box. A post
+ * <p>Locations have no box: TSML edits them inside the meeting screen. A post
  * type with no edit screen of its own simply never fires the hook.</p>
  */
 final class ExtendedValuesMetaBox
 {
     public const BOX_ID = 'amber-extended-values';
 
-    /** @var array<string, Closure(int): ?KeyValueStoreInterface> Post type => find the record by id. */
-    private array $lookups = [];
-
     /**
-     * @param array<class-string, Closure(int): ?KeyValueStoreInterface> $lookups
-     *        Unity model interface => find that model by post id.
+     * @param array<string, Closure(int): ?KeyValueStoreInterface> $lookups
+     *        Post type => find the record by id.
      */
-    public function __construct(Configuration $configuration, array $lookups)
+    public function __construct(private readonly array $lookups)
     {
-        foreach ($lookups as $model => $find) {
-            $config = $configuration->getConfig($model) ?? [];
-            $postType = $config['POST_TYPE'] ?? null;
-
-            if (is_string($postType) && $postType !== '') {
-                $this->lookups[$postType] = $find;
-            }
-        }
-
         if ($this->lookups !== []) {
             add_action('add_meta_boxes', [$this, 'addMetaBox'], 10, 2);
         }

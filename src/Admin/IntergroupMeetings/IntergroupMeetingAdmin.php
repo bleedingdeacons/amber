@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\Core\Interfaces\Configuration;
+use Amber\Core\PostTypes;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupViewFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
@@ -63,12 +63,6 @@ class IntergroupMeetingAdmin
     private PositionViewFactory $positionViewFactory;
     private MeetingRepository $meetingRepository;
     private GroupViewFactory $groupViewFactory;
-    /** @var array<string, mixed> */
-    private readonly array $intergroupMeetingConfig;
-    /** @var array<string, mixed> */
-    private readonly array $groupConfig;
-    /** @var array<string, mixed> */
-    private readonly array $memberConfig;
 
     /** @var array<int, array<int>> Per-request cache for resolveGroupGsrs */
     private array $groupGsrCache = [];
@@ -80,7 +74,7 @@ class IntergroupMeetingAdmin
     /**
      * Constructor
      *
-     * @param Configuration $configuration Configuration
+     * @param PostTypes $postTypes The post type each model is stored as
      * @param IntergroupMeetingFactory $intergroupMeetingFactory Intergroup meeting factory
      * @param IntergroupMeetingRepository $intergroupMeetingRepository Intergroup meeting repository
      * @param IntergroupMeetingGroupAttendanceFactory $groupAttendanceFactory Group attendance factory
@@ -96,7 +90,7 @@ class IntergroupMeetingAdmin
      * @param GroupViewFactory $groupViewFactory Group view factory
      */
     public function __construct(
-        Configuration $configuration,
+        private readonly PostTypes $postTypes,
         IntergroupMeetingFactory $intergroupMeetingFactory,
         IntergroupMeetingRepository $intergroupMeetingRepository,
         IntergroupMeetingGroupAttendanceFactory $groupAttendanceFactory,
@@ -111,12 +105,6 @@ class IntergroupMeetingAdmin
         MeetingRepository $meetingRepository,
         GroupViewFactory $groupViewFactory
     ) {
-
-        $this->intergroupMeetingConfig = $configuration->getConfig(IntergroupMeeting::class) ?? [];
-
-        $this->groupConfig = $configuration->getConfig(Group::class) ?? [];
-        $this->memberConfig = $configuration->getConfig(Member::class) ?? [];
-
         $this->intergroupMeetingFactory = $intergroupMeetingFactory;
         $this->intergroupMeetingRepository = $intergroupMeetingRepository;
         $this->groupAttendanceFactory = $groupAttendanceFactory;
@@ -131,9 +119,9 @@ class IntergroupMeetingAdmin
         $this->meetingRepository = $meetingRepository;
         $this->groupViewFactory = $groupViewFactory;
 
-        add_filter('manage_' . $this->intergroupMeetingConfig['POST_TYPE'] . '_posts_columns', [$this, 'addCustomColumns']);
-        add_action('manage_' . $this->intergroupMeetingConfig['POST_TYPE'] . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
-        add_filter('manage_edit-' . $this->intergroupMeetingConfig['POST_TYPE'] . '_sortable_columns', [$this, 'makeColumnsSortable']);
+        add_filter('manage_' . $this->postTypes->intergroupMeeting() . '_posts_columns', [$this, 'addCustomColumns']);
+        add_action('manage_' . $this->postTypes->intergroupMeeting() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
+        add_filter('manage_edit-' . $this->postTypes->intergroupMeeting() . '_sortable_columns', [$this, 'makeColumnsSortable']);
         add_filter('pre_get_posts', [$this, 'handleCustomColumnSorting']);
         add_action('acf/save_post', [$this, 'updateIntergroupMeetingMetadataOnSave'], 20);
         add_action('admin_head', [$this, 'addAdminColumnStyles']);
@@ -159,7 +147,7 @@ class IntergroupMeetingAdmin
     public function addPositionName($title, $post, $field, $post_id)
     {
 
-        if ($post->post_type !== $this->memberConfig['POST_TYPE']) {
+        if ($post->post_type !== $this->postTypes->member()) {
             return $title;
         }
 
@@ -200,7 +188,7 @@ class IntergroupMeetingAdmin
     public function addMemberNameToPosition($title, $post, $field, $post_id)
     {
 
-        if ($post->post_type !== 'intergroup-position') {
+        if ($post->post_type !== $this->postTypes->position()) {
             return $title;
         }
 
@@ -231,7 +219,7 @@ class IntergroupMeetingAdmin
     public function addGsrsName($title, $post, $field, $post_id)
     {
 
-        if ($post->post_type !== $this->groupConfig['POST_TYPE']) {
+        if ($post->post_type !== $this->postTypes->group()) {
             return $title;
         }
 
@@ -625,7 +613,7 @@ class IntergroupMeetingAdmin
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->intergroupMeetingConfig['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->intergroupMeeting()) {
             return $query;
         }
 
@@ -656,7 +644,7 @@ class IntergroupMeetingAdmin
      */
     public function updateIntergroupMeetingMetadataOnSave(int $postId): void
     {
-        if (get_post_type($postId) !== $this->intergroupMeetingConfig['POST_TYPE']) {
+        if (get_post_type($postId) !== $this->postTypes->intergroupMeeting()) {
             return;
         }
 
@@ -958,7 +946,7 @@ class IntergroupMeetingAdmin
     {
         $screen = get_current_screen();
 
-        if (!$screen || $screen->post_type !== $this->intergroupMeetingConfig['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->intergroupMeeting()) {
             return;
         }
 

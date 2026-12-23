@@ -10,7 +10,6 @@ use BleedingDeacons\WpMocks\Exceptions\JsonResponseException;
 use BleedingDeacons\WpMocks\WpState;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Positions\Interfaces\Position;
 
 /*
  * Tests for the two uniqueness validators.
@@ -40,19 +39,13 @@ beforeEach(function () {
     $config = $this->createMock(Configuration::class);
     $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
         Member::class => [
-            'POST_TYPE' => NAME_MEMBER_TYPE,
             'FIELD_ANONYMOUS_NAME' => 'about-layout-group_anonymous-name',
-        ],
-        Position::class => [
-            'POST_TYPE' => NAME_POSITION_TYPE,
-            'FIELD_POSITION_LONG_NAME' => 'position-long-name',
-            'FIELD_POSITION_SHORT_NAME' => 'position-short-name',
         ],
         default => [],
     });
 
-    $this->memberValidator = new AnonymousNameValidator($config);
-    $this->positionValidator = new PositionNameValidator($config);
+    $this->memberValidator = new AnonymousNameValidator($config, $this->postTypes());
+    $this->positionValidator = new PositionNameValidator($this->postTypes());
 });
 
 // ── registration ─────────────────────────────────────────────────

@@ -9,6 +9,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
 use WP_Query;
@@ -42,7 +43,7 @@ class AnonymousNameValidator
     /** @var array<string, mixed> */
     private readonly array $memberConfig;
 
-    public function __construct(Configuration $configuration)
+    public function __construct(Configuration $configuration, private readonly PostTypes $postTypes)
     {
         $this->memberConfig = $configuration->getConfig(Member::class) ?? [];
 
@@ -68,7 +69,7 @@ class AnonymousNameValidator
     {
         $screen = get_current_screen();
 
-        if (!$screen || $screen->post_type !== $this->memberConfig['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->member()) {
             return;
         }
 
@@ -182,7 +183,7 @@ class AnonymousNameValidator
     private function findDuplicate(string $value, int $excludePostId): ?int
     {
         $query = new WP_Query([
-            'post_type'      => $this->memberConfig['POST_TYPE'],
+            'post_type'      => $this->postTypes->member(),
             'post_status'    => ['publish', 'draft', 'pending', 'private'],
             'posts_per_page' => 1,
             'fields'         => 'ids',

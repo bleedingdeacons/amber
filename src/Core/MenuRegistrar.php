@@ -29,7 +29,7 @@ class MenuRegistrar
      *
      * Intended to be called on the 'admin_menu' hook.
      */
-    public static function registerMenus(): void
+    public static function registerMenus(PostTypes $postTypes): void
     {
         add_menu_page(
             'Intergroup',
@@ -46,7 +46,7 @@ class MenuRegistrar
             'Positions',
             'Positions',
             self::MENU_CAPABILITY,
-            'edit.php?post_type=intergroup-position'
+            self::listScreen($postTypes->position())
         );
 
         add_submenu_page(
@@ -54,7 +54,7 @@ class MenuRegistrar
             'Members',
             'Members',
             self::MENU_CAPABILITY,
-            'edit.php?post_type=intergroup-member'
+            self::listScreen($postTypes->member())
         );
 
         add_submenu_page(
@@ -62,7 +62,7 @@ class MenuRegistrar
             'Meetings',
             'Groups / Meetings',
             self::MENU_CAPABILITY,
-            'edit.php?post_type=tsml_meeting'
+            self::listScreen($postTypes->meeting())
         );
 
         add_submenu_page(
@@ -70,7 +70,7 @@ class MenuRegistrar
             'Intergroup Meetings',
             'Intergroup Meetings',
             self::MENU_CAPABILITY,
-            'edit.php?post_type=intergroup-meeting'
+            self::listScreen($postTypes->intergroupMeeting())
         );
 
         add_submenu_page(
@@ -78,11 +78,17 @@ class MenuRegistrar
             'Privacy Policy',
             'Privacy Policy',
             self::MENU_CAPABILITY,
-            'edit.php?post_type=privacy-policy'
+            self::listScreen($postTypes->privacyPolicy())
         );
 
         // Remove the default Intergroup submenu item
         remove_submenu_page(self::MENU_SLUG, self::MENU_SLUG);
+    }
+
+    /** The slug of a post type's list screen, which is also its submenu's. */
+    public static function listScreen(string $postType): string
+    {
+        return 'edit.php?post_type=' . $postType;
     }
 
     /**

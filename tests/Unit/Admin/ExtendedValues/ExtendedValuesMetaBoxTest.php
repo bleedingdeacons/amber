@@ -8,12 +8,6 @@ use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
 use Amber\Admin\ExtendedValues\ExtendedValuesTable;
 use BleedingDeacons\WpMocks\WpState;
 use Brain\Monkey\Functions;
-use Unity\Core\Interfaces\Configuration;
-use Unity\Groups\Interfaces\Group;
-use Unity\Locations\Interfaces\Location;
-use Unity\Meetings\Interfaces\Meeting;
-use Unity\Members\Interfaces\Member;
-use Unity\Positions\Interfaces\Position;
 use Unity\Testing\Doubles\GroupStub;
 use Unity\Testing\Doubles\InMemoryGroupRepository;
 use Unity\Testing\Doubles\InMemoryMeetingRepository;
@@ -36,18 +30,6 @@ use WP_Post;
 covers(ExtendedValuesMetaBox::class, ExtendedValuesTable::class);
 
 beforeEach(function () {
-    $postTypes = [
-        Member::class => 'intergroup-member',
-        Meeting::class => 'tsml_meeting',
-        Group::class => 'tsml_group',
-        Position::class => 'intergroup-position',
-    ];
-
-    $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(
-        static fn (string $key): array => isset($postTypes[$key]) ? ['POST_TYPE' => $postTypes[$key]] : []
-    );
-
     $members = new InMemoryMemberRepository([
         new MemberStub(id: 42, extendedValues: ['Zeta' => 'z', 'AppleUserId' => '001234.abcdef.5678']),
         new MemberStub(id: 43),
@@ -57,13 +39,11 @@ beforeEach(function () {
     $groups = new InMemoryGroupRepository([new GroupStub(id: 42, extendedValues: ['GroupKey' => 'group-42'])]);
     $positions = new InMemoryPositionRepository([new PositionStub(id: 42, extendedValues: ['PositionKey' => 'position-42'])]);
 
-    $this->box = new ExtendedValuesMetaBox($config, [
-        Member::class => static fn (int $id) => $members->findById($id),
-        Meeting::class => static fn (int $id) => $meetings->findById($id),
-        Group::class => static fn (int $id) => $groups->findById($id),
-        Position::class => static fn (int $id) => $positions->findById($id),
-        // Published by no implementation, so it must get no box.
-        Location::class => static fn (int $id) => null,
+    $this->box = new ExtendedValuesMetaBox([
+        'intergroup-member' => static fn (int $id) => $members->findById($id),
+        'tsml_meeting' => static fn (int $id) => $meetings->findById($id),
+        'tsml_group' => static fn (int $id) => $groups->findById($id),
+        'intergroup-position' => static fn (int $id) => $positions->findById($id),
     ]);
 
     $this->render = function (int $id, string $postType = 'intergroup-member'): string {

@@ -16,7 +16,6 @@ it('logs through Scribe on its own channel', function (string $class, string $ch
 
     expect($logChannel->invoke(null))->toBe($channel);
 })->with([
-    'MeetingAdmin' => [\Amber\Admin\Meetings\MeetingAdmin::class, 'meetingadmin'],
     'MemberAdmin' => [\Amber\Admin\Members\MemberAdmin::class, 'amber'],
     'Plugin' => [\Amber\Plugin::class, 'amber'],
 ]);

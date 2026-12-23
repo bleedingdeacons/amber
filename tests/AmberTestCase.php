@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Amber\Tests;
 
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
+use Unity\Core\Interfaces\PostTypes as UnityPostTypes;
 use Scrutiny\Privacy\PersonalDataPolicy;
 use function Brain\Monkey\Actions\has;
 use BleedingDeacons\WpMocks\Doubles\FakeWpdb;
@@ -12,6 +14,7 @@ use BleedingDeacons\WpMocks\TestCase;
 use BleedingDeacons\WpMocks\WpState;
 use Brain\Monkey\Filters;
 use Unity\Testing\Doubles\FakeContainer;
+use Unity\Testing\Doubles\PostTypesStub;
 
 /**
  * Base case for tests that touch the WordPress stubs.
@@ -98,6 +101,14 @@ abstract class AmberTestCase extends TestCase
         WpState::$userCan = false;
     }
 
+    // ── post types ───────────────────────────────────────────────────
+
+    /** The post types as a real site names them. */
+    protected function postTypes(): PostTypes
+    {
+        return PostTypes::from(new FakeContainer([UnityPostTypes::class => new PostTypesStub()]));
+    }
+
     // ── container ────────────────────────────────────────────────────
 
     /**
@@ -110,11 +121,12 @@ abstract class AmberTestCase extends TestCase
      */
     protected function mockContainer(): FakeContainer
     {
-        return new FakeContainer([], function (string $id) {
+        // A preset, because Amber asks has() first and that is false for
+        // anything only the resolver can answer.
+        return new FakeContainer([UnityPostTypes::class => new PostTypesStub()], function (string $id) {
             if ($id === Configuration::class) {
                 $config = $this->createMock(Configuration::class);
                 $config->method('getConfig')->willReturn([
-                    'POST_TYPE'                 => 'intergroup-member',
                     'FIELD_ANONYMOUS_NAME'      => 'anon-name',
                     'SHORT_DESCRIPTION'         => 'short-desc',
                     'FIELD_MEETING_TITLE'       => 'meeting-title',

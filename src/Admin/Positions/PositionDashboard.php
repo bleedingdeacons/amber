@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\Core\Interfaces\Configuration;
+use Amber\Core\PostTypes;
 use Unity\Members\Interfaces\Member;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
@@ -32,24 +32,21 @@ class PositionDashboard
 {
     private PositionViewFactory $positionViewFactory;
     private PositionRepository $positionRepository;
-    /** @var array<string, mixed> */
-    private readonly array $member_config;
 
     /**
      * Constructor
      *
+     * @param PostTypes $postTypes The post type each model is stored as
      * @param PositionViewFactory $positionViewFactory Position view factory
      * @param PositionRepository $positionRepository Position repository
-     * @param Configuration $configuration Amber configuration
      */
     public function __construct(
-        Configuration $configuration,
+        private readonly PostTypes $postTypes,
         PositionViewFactory $positionViewFactory,
         PositionRepository $positionRepository
     ) {
         $this->positionViewFactory = $positionViewFactory;
         $this->positionRepository = $positionRepository;
-        $this->member_config = $configuration->getConfig(Member::class) ?? [];
 
         // Register hooks
         add_action('wp_dashboard_setup', [$this, 'registerDashboardWidget']);
@@ -179,7 +176,7 @@ class PositionDashboard
 
         if ($positionView->isVacant() || empty($members)) {
             echo '<span class="vacant-indicator">Vacant</span>';
-            $membersUrl = admin_url('edit.php?post_type=' . $this->member_config['POST_TYPE']);
+            $membersUrl = admin_url('edit.php?post_type=' . $this->postTypes->member());
             echo ' <a href="' . esc_url($membersUrl) . '" class="vacant-action-btn" title="View Members">..</a>';
             return;
         }

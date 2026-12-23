@@ -9,8 +9,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\Core\Interfaces\Configuration;
-use Unity\Positions\Interfaces\Position;
+use Amber\Core\PostTypes;
 use WP_Query;
 
 use function add_action;
@@ -38,9 +37,6 @@ use function wp_send_json_success;
  */
 class PositionNameValidator
 {
-    /** @var array<string, mixed> */
-    private readonly array $positionConfig;
-
     /**
      * The ACF meta key for position-long-name.
      *
@@ -49,10 +45,8 @@ class PositionNameValidator
      */
     private const META_KEY = 'position-long-name';
 
-    public function __construct(Configuration $configuration)
+    public function __construct(private readonly PostTypes $postTypes)
     {
-        $this->positionConfig = $configuration->getConfig(Position::class) ?? [];
-
         // Enqueue the validator script on position edit screens.
         // Use both hooks: ACF-specific for classic editor, standard for block editor.
         add_action('acf/input/admin_enqueue_scripts', [$this, 'enqueueScripts']);
@@ -77,7 +71,7 @@ class PositionNameValidator
     {
         $screen = get_current_screen();
 
-        if (!$screen || $screen->post_type !== $this->positionConfig['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->position()) {
             return;
         }
 
@@ -191,7 +185,7 @@ class PositionNameValidator
     private function findDuplicate(string $value, int $excludePostId): ?int
     {
         $query = new WP_Query([
-            'post_type'      => $this->positionConfig['POST_TYPE'],
+            'post_type'      => $this->postTypes->position(),
             'post_status'    => ['publish', 'draft', 'pending', 'private'],
             'posts_per_page' => 1,
             'fields'         => 'ids',

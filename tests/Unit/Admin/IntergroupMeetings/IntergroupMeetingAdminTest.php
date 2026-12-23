@@ -6,7 +6,6 @@ namespace Amber\Tests\Unit\Admin\IntergroupMeetings;
 
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use BleedingDeacons\WpMocks\WpState;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupView;
@@ -59,14 +58,6 @@ function igmPost(int $id, string $type): WP_Post
 }
 
 beforeEach(function () {
-    $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
-        IntergroupMeeting::class => ['POST_TYPE' => IGM_TYPE],
-        Group::class                        => ['POST_TYPE' => IGM_GROUP_TYPE],
-        Member::class                      => ['POST_TYPE' => IGM_MEMBER_TYPE],
-        default                                                      => [],
-    });
-
     /** @var array<string, \PHPUnit\Framework\MockObject\MockObject> */
     $this->m = [
         'igmFactory'       => $this->createMock(IntergroupMeetingFactory::class),
@@ -85,7 +76,7 @@ beforeEach(function () {
     ];
 
     $this->admin = new IntergroupMeetingAdmin(
-        $config,
+        $this->postTypes(),
         $this->m['igmFactory'],
         $this->m['igmRepo'],
         $this->m['groupAttFactory'],

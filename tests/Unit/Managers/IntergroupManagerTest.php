@@ -36,7 +36,7 @@ beforeEach(function () {
     $config = $this->createMock(Configuration::class);
     $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
         Member::class            => ['FIELD_ANONYMOUS_NAME' => 'anon-name'],
-        Position::class          => ['POST_TYPE' => MANAGER_POSITION_TYPE, 'SHORT_DESCRIPTION' => 'short-desc'],
+        Position::class          => ['SHORT_DESCRIPTION' => 'short-desc'],
         IntergroupMeeting::class => ['FIELD_MEETING_TITLE' => 'meeting-title'],
         default                  => [],
     });
@@ -46,7 +46,7 @@ beforeEach(function () {
     // PostTitleSyncer is a final class, so it cannot be doubled; the real
     // one is used and its effect observed through WpState::$updatedPosts.
     // It has its own tests in SupportClassesTest.
-    $this->manager = new IntergroupManager($config, $this->viewFactory, new PostTitleSyncer());
+    $this->manager = new IntergroupManager($config, $this->postTypes(), $this->viewFactory, new PostTitleSyncer());
 
     /** Point WordPress's "current post" at a position of the given id. */
     $this->viewingPosition = function (int $id, ?PositionView $view): void {
