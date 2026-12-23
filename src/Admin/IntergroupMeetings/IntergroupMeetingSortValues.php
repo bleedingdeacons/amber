@@ -9,8 +9,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Unity\Core\RecordStatus;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\IntergroupMeetings\IntergroupMeetingQuery;
 
 use function update_post_meta;
 
@@ -28,8 +31,10 @@ class IntergroupMeetingSortValues
     /** Stands in for an empty value, and sorts after every real one. */
     private const NONE = 'zzz_none';
 
-    public function __construct(private readonly IntergroupMeetingRepository $repository)
-    {
+    public function __construct(
+        private readonly IntergroupMeetingRepository $repository,
+        private readonly IntergroupMeetingFinder $finder
+    ) {
     }
 
     /**
@@ -40,7 +45,7 @@ class IntergroupMeetingSortValues
     public function updateAll(): int
     {
         // Drafts too: the list shows them.
-        $meetings = $this->repository->findAll(['post_status' => 'any']);
+        $meetings = $this->finder->find(new IntergroupMeetingQuery(status: RecordStatus::Any));
 
         foreach ($meetings as $meeting) {
             $this->store($meeting);

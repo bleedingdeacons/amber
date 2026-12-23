@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Amber\Tests\Unit\Admin\IntergroupMeetings;
 
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendance;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendance;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 
 /*
  * Tests for the (older) Meeting Attendance admin page.
@@ -26,8 +26,8 @@ covers(IntergroupAttendanceAdmin::class);
 const ATTENDANCE_ADMIN_SCREEN = 'intergroup_page_intergroup-attendance';
 
 beforeEach(function () {
-    $this->groupAttendance   = $this->createMock(IntergroupMeetingGroupAttendanceRepository::class);
-    $this->officerAttendance = $this->createMock(IntergroupMeetingOfficerAttendanceRepository::class);
+    $this->groupAttendance   = $this->createMock(GroupAttendanceFinder::class);
+    $this->officerAttendance = $this->createMock(OfficerAttendanceFinder::class);
 
     $this->page = new IntergroupAttendanceAdmin(
         $this->groupAttendance,
@@ -70,8 +70,8 @@ it('says so when there are no records', function () {
 
 it('selects the last meeting in the alphabet by default', function () {
     ($this->availableLabels)(['January IG', 'March IG']);
-    $this->groupAttendance->method('findAll')->willReturn([]);
-    $this->officerAttendance->method('findAll')->willReturn([]);
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([]);
 
     $html = $this->capture(fn () => $this->page->renderPage());
 
@@ -82,8 +82,8 @@ it('selects the last meeting in the alphabet by default', function () {
 it('marks a meeting chosen in the query string as selected', function () {
     ($this->availableLabels)(['January IG', 'March IG']);
     $_GET['meeting_label'] = 'March IG';
-    $this->groupAttendance->method('findAll')->willReturn([]);
-    $this->officerAttendance->method('findAll')->willReturn([]);
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([]);
 
     expect($this->capture(fn () => $this->page->renderPage()))->toContain('<option value="March IG" selected');
 });
@@ -100,11 +100,11 @@ it('lists labels in reverse alphabetical order, whatever their case', function (
 // ── tables ───────────────────────────────────────────────────────
 it('renders group rows, proxies and a plural summary', function () {
     ($this->availableLabels)(['March IG']);
-    $this->groupAttendance->method('findAll')->willReturn([
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([
         ($this->groupRecord)('Tuesday Group', 'Anonymous Alex', false, ''),
         ($this->groupRecord)('Friday Group', 'Anonymous Sam', true, 'Anonymous Jo'),
     ]);
-    $this->officerAttendance->method('findAll')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([]);
 
     $html = $this->capture(fn () => $this->page->renderPage());
 
@@ -118,16 +118,16 @@ it('renders group rows, proxies and a plural summary', function () {
 
 it('reports an empty group table', function () {
     ($this->availableLabels)(['March IG']);
-    $this->groupAttendance->method('findAll')->willReturn([]);
-    $this->officerAttendance->method('findAll')->willReturn([]);
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([]);
 
     expect($this->capture(fn () => $this->page->renderPage()))->toContain('No group attendance records');
 });
 
 it('collapses officer names by position and dashes a blank role', function () {
     ($this->availableLabels)(['March IG']);
-    $this->groupAttendance->method('findAll')->willReturn([]);
-    $this->officerAttendance->method('findAll')->willReturn([
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([
         ($this->officerRecord)('Treasurer', 'Anonymous Alex'),
         ($this->officerRecord)('Treasurer', 'Anonymous Sam'),
         ($this->officerRecord)('', 'Anonymous Jo'),
@@ -142,8 +142,8 @@ it('collapses officer names by position and dashes a blank role', function () {
 
 it('reports an empty officer table', function () {
     ($this->availableLabels)(['March IG']);
-    $this->groupAttendance->method('findAll')->willReturn([]);
-    $this->officerAttendance->method('findAll')->willReturn([]);
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([]);
 
     expect($this->capture(fn () => $this->page->renderPage()))->toContain('No officer attendance records');
 });

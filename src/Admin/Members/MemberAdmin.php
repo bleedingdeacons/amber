@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
 use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 use Unity\Members\ResponderCertification;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
@@ -48,7 +48,7 @@ class MemberAdmin
         return 'amber';
     }
     private PositionFactory $positionFactory;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     private GroupFactory $groupFactory;
     /** @var array<string, mixed> */
     private readonly array $member_config;
@@ -57,14 +57,14 @@ class MemberAdmin
      * Initialize the admin table customizations
      *
      * @param PositionFactory $positionFactory
-     * @param MemberRepository $memberRepository
+     * @param MemberLookup $memberRepository
      * @param GroupFactory $groupFactory
      */
     public function __construct(
         Configuration $configuration,
         private readonly PostTypes $postTypes,
         PositionFactory $positionFactory,
-        MemberRepository $memberRepository,
+        MemberLookup $memberRepository,
         GroupFactory $groupFactory
     ) {
         $this->positionFactory = $positionFactory;

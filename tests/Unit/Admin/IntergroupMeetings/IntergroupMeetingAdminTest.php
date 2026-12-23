@@ -19,6 +19,7 @@ use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendance;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Meetings\Interfaces\MeetingRepository;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
@@ -66,6 +67,7 @@ beforeEach(function () {
         'groupAttRepo'     => $this->createMock(IntergroupMeetingGroupAttendanceRepository::class),
         'offAttFactory'    => $this->createMock(IntergroupMeetingOfficerAttendanceFactory::class),
         'offAttRepo'       => $this->createMock(IntergroupMeetingOfficerAttendanceRepository::class),
+        'offAttFinder'     => $this->createMock(OfficerAttendanceFinder::class),
         'groupRepo'        => $this->createMock(GroupRepository::class),
         'memberRepo'       => $this->createMock(MemberRepository::class),
         'positionFactory'  => $this->createMock(PositionFactory::class),
@@ -83,6 +85,7 @@ beforeEach(function () {
         $this->m['groupAttRepo'],
         $this->m['offAttFactory'],
         $this->m['offAttRepo'],
+        $this->m['offAttFinder'],
         $this->m['groupRepo'],
         $this->m['memberRepo'],
         $this->m['positionFactory'],
@@ -501,14 +504,14 @@ describe('member name or position change', function () {
 
         // The register: position ID => the meetings it has a row for.
         $this->register = function (array $meetingIdsByPosition): void {
-            $this->m['offAttRepo']->method('findAll')->willReturnCallback(
-                fn (array $args): array => array_map(function (int $meetingId) use ($args) {
+            $this->m['offAttFinder']->method('findByPosition')->willReturnCallback(
+                fn (int $positionId): array => array_map(function (int $meetingId) use ($positionId) {
                     $record = $this->createMock(IntergroupMeetingOfficerAttendance::class);
                     $record->method('getIntergroupMeetingId')->willReturn($meetingId);
-                    $record->method('getOfficerId')->willReturn($args['officer_id']);
+                    $record->method('getOfficerId')->willReturn($positionId);
 
                     return $record;
-                }, $meetingIdsByPosition[$args['officer_id']] ?? [])
+                }, $meetingIdsByPosition[$positionId] ?? [])
             );
             $this->m['offAttRepo']->method('updateByMeetingAndOfficer')->willReturnCallback(
                 function (int $meetingId, int $officerId, string $positionName, string $officerName): int {
@@ -543,7 +546,7 @@ describe('member name or position change', function () {
     });
 
     it('does not touch attendance for an unchanged member', function () {
-        $this->m['offAttRepo']->expects($this->never())->method('findAll');
+        $this->m['offAttFinder']->expects($this->never())->method('findByPosition');
 
         $this->admin->onMemberPositionChanged(
             ($this->member)(5, 'Anonymous Alex', 10),
@@ -677,26 +680,6 @@ it('resolves repeated officer ids once and reuses them from cache', function () 
     $html = $this->capture(fn () => $this->admin->populateCustomColumns('officers_attending', 1));
 
     expect(substr_count($html, 'Treasurer'))->toBe(2);
-});
-
-// ── today's meeting lookup ───────────────────────────────────────
-describe("today's meeting lookup", function () {
-    it('finds the first meeting dated today', function () {
-        $method = new \ReflectionMethod(IntergroupMeetingAdmin::class, 'findTodaysIntergroupMeeting');
-
-        $meeting = ($this->igm)(5, 'Today IG', wp_date('Y-m-d'));
-        $this->m['igmRepo']->method('findAll')->willReturn([$meeting]);
-
-        expect($method->invoke($this->admin))->toBe($meeting);
-    });
-
-    it('finds nothing when no meeting is dated today', function () {
-        $method = new \ReflectionMethod(IntergroupMeetingAdmin::class, 'findTodaysIntergroupMeeting');
-
-        $this->m['igmRepo']->method('findAll')->willReturn([]);
-
-        expect($method->invoke($this->admin))->toBeNull();
-    });
 });
 
 // ── styles ───────────────────────────────────────────────────────

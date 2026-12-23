@@ -6,6 +6,12 @@ namespace Amber\Tests;
 
 use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
+use Unity\Meetings\Interfaces\MeetingFinder;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Positions\Interfaces\PositionFinder;
 use Unity\Core\Interfaces\PostTypes as UnityPostTypes;
 use Scrutiny\Privacy\PersonalDataPolicy;
 use function Brain\Monkey\Actions\has;
@@ -14,6 +20,10 @@ use BleedingDeacons\WpMocks\TestCase;
 use BleedingDeacons\WpMocks\WpState;
 use Brain\Monkey\Filters;
 use Unity\Testing\Doubles\FakeContainer;
+use Unity\Testing\Doubles\InMemoryIntergroupMeetingFinder;
+use Unity\Testing\Doubles\InMemoryMeetingFinder;
+use Unity\Testing\Doubles\InMemoryMemberFinder;
+use Unity\Testing\Doubles\InMemoryPositionFinder;
 use Unity\Testing\Doubles\PostTypesStub;
 
 /**
@@ -121,9 +131,17 @@ abstract class AmberTestCase extends TestCase
      */
     protected function mockContainer(): FakeContainer
     {
-        // A preset, because Amber asks has() first and that is false for
+        // Presets, because Amber asks has() first and that is false for
         // anything only the resolver can answer.
-        return new FakeContainer([UnityPostTypes::class => new PostTypesStub()], function (string $id) {
+        return new FakeContainer([
+            UnityPostTypes::class => new PostTypesStub(),
+            MemberFinder::class => new InMemoryMemberFinder(),
+            PositionFinder::class => new InMemoryPositionFinder(),
+            MeetingFinder::class => new InMemoryMeetingFinder(),
+            IntergroupMeetingFinder::class => new InMemoryIntergroupMeetingFinder(),
+            GroupAttendanceFinder::class => $this->createMock(GroupAttendanceFinder::class),
+            OfficerAttendanceFinder::class => $this->createMock(OfficerAttendanceFinder::class),
+        ], function (string $id) {
             if ($id === Configuration::class) {
                 $config = $this->createMock(Configuration::class);
                 $config->method('getConfig')->willReturn([

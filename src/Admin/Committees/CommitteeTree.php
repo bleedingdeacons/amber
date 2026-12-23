@@ -15,7 +15,8 @@ use Unity\Committees\Interfaces\Committee;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Members\MemberQuery;
 
 use function add_action;
 use function add_submenu_page;
@@ -62,7 +63,7 @@ class CommitteeTree
     private const UNASSIGNED = 0;
 
     private CommitteeRepository $committees;
-    private MemberRepository $members;
+    private MemberFinder $members;
 
     /** @var array<string, mixed> */
     private readonly array $committeeConfig;
@@ -116,7 +117,7 @@ class CommitteeTree
         Configuration $configuration,
         private readonly PostTypes $postTypes,
         CommitteeRepository $committees,
-        MemberRepository $members
+        MemberFinder $members
     ) {
         $this->committees      = $committees;
         $this->members         = $members;
@@ -567,11 +568,9 @@ class CommitteeTree
 
         $ids = $this->committees->memberIdsIn($committeeId, false);
 
-        $this->memberCache[$committeeId] = $ids === [] ? [] : $this->members->findAll([
-            'post__in' => $ids,
-            'orderby'  => 'title',
-            'order'    => 'ASC',
-        ]);
+        $this->memberCache[$committeeId] = $ids === [] ? [] : $this->members->find(
+            new MemberQuery(ids: $ids, sortedByName: true)
+        );
 
         return $this->memberCache[$committeeId];
     }
@@ -587,29 +586,9 @@ class CommitteeTree
      */
     private function unassignedMembers(): array
     {
-        if ($this->unassignedCache !== null) {
-            return $this->unassignedCache;
-        }
-
-        $taxonomy = $this->committeeTaxonomy();
-
-        if ($taxonomy === '') {
-            $this->unassignedCache = [];
-            return $this->unassignedCache;
-        }
-
-        $this->unassignedCache = $this->members->findAll([
-            'orderby'   => 'title',
-            'order'     => 'ASC',
-            'tax_query' => [
-                [
-                    'taxonomy' => $taxonomy,
-                    'operator' => 'NOT EXISTS',
-                ],
-            ],
-        ]);
-
-        return $this->unassignedCache;
+        return $this->unassignedCache ??= $this->members->find(
+            new MemberQuery(withoutCommittee: true, sortedByName: true)
+        );
     }
 
     /**

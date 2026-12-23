@@ -14,7 +14,8 @@ use Amber\Models\ReconciliationResult;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Meetings\Interfaces\MeetingFinder;
+use Unity\Meetings\MeetingQuery;
 
 use function add_action;
 use function esc_attr;
@@ -35,7 +36,7 @@ use function wp_add_dashboard_widget;
  */
 class MeetingDashboard
 {
-    private MeetingRepository $meetingRepository;
+    private MeetingFinder $meetingFinder;
     private GroupRepository $groupRepository;
     private ?MeetingReconciler $meetingReconciler;
 
@@ -56,16 +57,16 @@ class MeetingDashboard
     /**
      * Constructor
      *
-     * @param MeetingRepository   $meetingRepository  Meeting repository
+     * @param MeetingFinder       $meetingFinder      Meeting finder
      * @param GroupRepository     $groupRepository    Group repository
      * @param MeetingReconciler|null $meetingReconciler  Reconciler (nullable if Concordance is unavailable)
      */
     public function __construct(
-        MeetingRepository $meetingRepository,
+        MeetingFinder $meetingFinder,
         GroupRepository $groupRepository,
         ?MeetingReconciler $meetingReconciler = null
     ) {
-        $this->meetingRepository   = $meetingRepository;
+        $this->meetingFinder       = $meetingFinder;
         $this->groupRepository     = $groupRepository;
         $this->meetingReconciler   = $meetingReconciler;
 
@@ -97,9 +98,7 @@ class MeetingDashboard
     public function renderDashboardWidget(): void
     {
         // Get ALL meetings directly — no limit
-        $meetings = $this->meetingRepository->findAll([
-            'posts_per_page' => -1,
-        ]);
+        $meetings = $this->meetingFinder->find(new MeetingQuery());
 
         if (empty($meetings)) {
             echo '<p>No meetings found.</p>';

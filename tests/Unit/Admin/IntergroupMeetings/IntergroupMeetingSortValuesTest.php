@@ -8,6 +8,7 @@ use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use BleedingDeacons\WpMocks\WpState;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\Testing\Doubles\InMemoryIntergroupMeetingFinder;
 
 /*
  * Tests for the values the Intergroup Meetings list sorts by.
@@ -18,7 +19,7 @@ covers(IntergroupMeetingSortValues::class);
 
 beforeEach(function () {
     $this->repository = $this->createMock(IntergroupMeetingRepository::class);
-    $this->values = new IntergroupMeetingSortValues($this->repository);
+    $this->values = new IntergroupMeetingSortValues($this->repository, new InMemoryIntergroupMeetingFinder());
 
     $this->meeting = function (int $id, string $date, array $groups = [], array $officers = []): IntergroupMeeting {
         $meeting = $this->createMock(IntergroupMeeting::class);
@@ -62,11 +63,13 @@ it('stores nothing for a meeting that has been deleted', function () {
 });
 
 it('stores the values of every meeting, drafts included', function () {
-    $this->repository->expects($this->once())->method('findAll')->with(['post_status' => 'any'])->willReturn([
-        ($this->meeting)(1, '2026-01-01'),
-        ($this->meeting)(2, '2026-02-01'),
-    ]);
-    expect($this->values->updateAll())->toBe(2)
+    $meetings = [($this->meeting)(1, '2026-01-01'), ($this->meeting)(2, '2026-02-01')];
+    $values = new IntergroupMeetingSortValues(
+        $this->repository,
+        new InMemoryIntergroupMeetingFinder($meetings, drafts: [2])
+    );
+
+    expect($values->updateAll())->toBe(2)
         ->and(WpState::$postMeta[1]['_intergroup_meeting_date_sortable'])->toBe('2026-01-01')
         ->and(WpState::$postMeta[2]['_intergroup_meeting_date_sortable'])->toBe('2026-02-01');
 });

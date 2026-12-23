@@ -16,7 +16,7 @@ use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
 
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 
 use WP_Query;
 
@@ -40,7 +40,7 @@ class MeetingAdmin
 {
     private GroupRepository $groupRepository;
     private GroupViewFactory $groupViewFactory;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     /** @var array<string, mixed> */
     private readonly array $meeting_config;
 
@@ -53,14 +53,14 @@ class MeetingAdmin
      *
      * @param GroupRepository $groupRepository
      * @param GroupViewFactory $groupViewFactory
-     * @param MemberRepository $memberRepository
+     * @param MemberLookup $memberRepository
      */
     public function __construct(
         Configuration $configuration,
         private readonly PostTypes $postTypes,
         GroupRepository $groupRepository,
         GroupViewFactory $groupViewFactory,
-        MemberRepository $memberRepository
+        MemberLookup $memberRepository
     ) {
         $this->meeting_config = $configuration->getConfig(Meeting::class) ?? [];
 

@@ -9,9 +9,10 @@ use BleedingDeacons\WpMocks\WpState;
 use DateTime;
 use Unity\Members\Interfaces\Member;
 use Unity\Positions\Interfaces\Position;
-use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionView;
 use Unity\Positions\Interfaces\PositionViewFactory;
+use Unity\Testing\Doubles\InMemoryPositionFinder;
+use Unity\Testing\Doubles\PositionStub;
 
 /*
  * Tests for the values the Positions list sorts by, including a numeric one
@@ -25,9 +26,8 @@ const POSITION_SORT_ID = 7;
 
 beforeEach(function () {
     $this->viewFactory = $this->createMock(PositionViewFactory::class);
-    $this->repository = $this->createMock(PositionRepository::class);
 
-    $this->values = new PositionSortValues($this->viewFactory, $this->repository);
+    $this->values = new PositionSortValues($this->viewFactory, new InMemoryPositionFinder());
 
     $this->member = function (int $id, string $name): Member {
         $member = $this->createMock(Member::class);
@@ -150,11 +150,10 @@ it('writes nothing for a position with no view', function () {
     expect(WpState::$postMeta)->not->toHaveKey(POSITION_SORT_ID);
 });
 
-it('can backfill every position at once', function () {
-    $position = $this->createMock(Position::class);
-    $position->method('getId')->willReturn(POSITION_SORT_ID);
-    $this->repository->method('findAll')->willReturn([$position, $position]);
+it('can backfill every position at once, drafts included', function () {
+    $finder = new InMemoryPositionFinder([new PositionStub(7), new PositionStub(8)], drafts: [8]);
     ($this->useView)(($this->view)());
 
-    expect($this->values->updateAll())->toBe(2);
+    expect((new PositionSortValues($this->viewFactory, $finder))->updateAll())->toBe(2)
+        ->and(WpState::$postMeta)->toHaveKeys([7, 8]);
 });

@@ -9,9 +9,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Unity\Core\RecordStatus;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Members\Interfaces\MemberLookup;
+use Unity\Members\MemberQuery;
 use Unity\Positions\Interfaces\PositionFactory;
 
 use function delete_post_meta;
@@ -28,7 +31,8 @@ class MemberSortValues
 {
     public function __construct(
         private readonly PositionFactory $positionFactory,
-        private readonly MemberRepository $memberRepository,
+        private readonly MemberLookup $members,
+        private readonly MemberFinder $finder,
         private readonly GroupFactory $groupFactory
     ) {
     }
@@ -40,7 +44,7 @@ class MemberSortValues
      */
     public function updateAll(): int
     {
-        $members = $this->memberRepository->findAll(['post_status' => 'any']);
+        $members = $this->finder->find(new MemberQuery(status: RecordStatus::Any));
         $count = 0;
 
         foreach ($members as $member) {
@@ -58,7 +62,7 @@ class MemberSortValues
      */
     public function update(int $memberId): void
     {
-        $member = $this->memberRepository->findById($memberId);
+        $member = $this->members->findById($memberId);
         if (!$member) {
             return;
         }

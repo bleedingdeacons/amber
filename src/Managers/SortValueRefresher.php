@@ -15,8 +15,10 @@ use Amber\Admin\Positions\PositionSortValues;
 use Amber\Core\PostTypes;
 use Scribe\HasLogger;
 use Unity\Core\Interfaces\Configuration;
+use Unity\Core\RecordStatus;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Members\MemberQuery;
 use WP_Post;
 
 use function add_action;
@@ -64,7 +66,7 @@ class SortValueRefresher
     public function __construct(
         Configuration $configuration,
         private readonly PostTypes $postTypes,
-        private readonly MemberRepository $memberRepository,
+        private readonly MemberFinder $finder,
         private readonly MemberSortValues $memberSortValues,
         private readonly PositionSortValues $positionSortValues,
         private readonly IntergroupMeetingSortValues $intergroupMeetingSortValues
@@ -196,7 +198,7 @@ class SortValueRefresher
             return $naming;
         }
 
-        foreach ($this->memberRepository->findAll(['post_status' => 'any']) as $member) {
+        foreach ($this->finder->find(new MemberQuery(status: RecordStatus::Any)) as $member) {
             if (isset($positions[$member->getIntergroupPosition()]) || isset($groups[$member->getHomeGroup()])) {
                 $naming[$member->getId()] = true;
             }

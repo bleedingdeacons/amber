@@ -44,7 +44,13 @@ use Psr\Container\ContainerInterface;
 use Unity\Auth\Interfaces\PasswordCredentialRepository;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Container;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
+use Unity\Meetings\Interfaces\MeetingFinder;
 use Unity\Members\Interfaces\MemberChangeTracker;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Positions\Interfaces\PositionFinder;
 
 use RuntimeException;
 
@@ -89,6 +95,8 @@ class Plugin
         if (self::$initialized) {
             return;
         }
+
+        self::requireFinders($unityContainer);
 
         self::$container = $unityContainer;
 
@@ -171,6 +179,33 @@ class Plugin
         }
 
         self::logDebug('Initialised', ['version' => defined('AMBER_VERSION') ? AMBER_VERSION : 'unknown']);
+    }
+
+    /**
+     * Stop here, with a notice, on a Unity or tsml-for-unity too old to search
+     * and page through its records.
+     *
+     * Left to run, the first screen to ask for one would take the whole admin
+     * down with it.
+     */
+    private static function requireFinders(Container $unityContainer): void
+    {
+        $finders = [
+            MemberFinder::class,
+            PositionFinder::class,
+            MeetingFinder::class,
+            IntergroupMeetingFinder::class,
+            GroupAttendanceFinder::class,
+            OfficerAttendanceFinder::class,
+        ];
+
+        foreach ($finders as $finder) {
+            if (!$unityContainer->has($finder)) {
+                throw new RuntimeException(
+                    "Nothing on this site provides {$finder}. Please update Unity and TSML for Unity."
+                );
+            }
+        }
     }
 
     /**

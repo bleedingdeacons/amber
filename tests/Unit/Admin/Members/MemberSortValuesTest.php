@@ -10,9 +10,10 @@ use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Meetings\Interfaces\Meeting;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
+use Unity\Testing\Doubles\InMemoryMemberFinder;
 
 /*
  * Tests for the values the Members list sorts by. SortValueRefresherTest
@@ -22,11 +23,11 @@ use Unity\Positions\Interfaces\PositionFactory;
 covers(MemberSortValues::class);
 
 beforeEach(function () {
-    $this->members = $this->createMock(MemberRepository::class);
+    $this->members = $this->createMock(MemberLookup::class);
     $this->positions = $this->createMock(PositionFactory::class);
     $this->groups = $this->createMock(GroupFactory::class);
 
-    $this->values = new MemberSortValues($this->positions, $this->members, $this->groups);
+    $this->values = new MemberSortValues($this->positions, $this->members, new InMemoryMemberFinder(), $this->groups);
 
     /** A member with the getters the sort values read. */
     $this->member = function (array $overrides = []): Member {
@@ -120,14 +121,13 @@ it('writes no metadata for a member that cannot be loaded', function () {
     expect(WpState::$postMeta)->not->toHaveKey(42);
 });
 
-it('can backfill every member at once', function () {
-    $this->members->method('findAll')->willReturn([
-        ($this->member)(['getId' => 1]),
-        ($this->member)(['getId' => 2]),
-    ]);
-    $this->members->method('findById')->willReturn(($this->member)());
+it('can backfill every member at once, drafts included', function () {
+    $members = [($this->member)(['getId' => 1]), ($this->member)(['getId' => 2])];
+    $finder = new InMemoryMemberFinder($members, drafts: [2]);
+    $this->members->method('findById')->willReturnCallback(static fn (int $id): Member => $members[$id - 1]);
     $this->positions->method('createFromSource')->willReturn(null);
     $this->groups->method('createFromSource')->willReturn(null);
 
-    expect($this->values->updateAll())->toBe(2);
+    expect((new MemberSortValues($this->positions, $this->members, $finder, $this->groups))->updateAll())->toBe(2)
+        ->and(WpState::$postMeta)->toHaveKeys([1, 2]);
 });

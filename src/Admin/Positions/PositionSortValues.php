@@ -9,9 +9,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\Positions\Interfaces\PositionRepository;
+use Unity\Core\RecordStatus;
+use Unity\Positions\Interfaces\PositionFinder;
 use Unity\Positions\Interfaces\PositionView;
 use Unity\Positions\Interfaces\PositionViewFactory;
+use Unity\Positions\PositionQuery;
 
 use function delete_post_meta;
 use function update_post_meta;
@@ -30,7 +32,7 @@ class PositionSortValues
 
     public function __construct(
         private readonly PositionViewFactory $positionViewFactory,
-        private readonly PositionRepository $positionRepository
+        private readonly PositionFinder $positions
     ) {
     }
 
@@ -47,7 +49,7 @@ class PositionSortValues
      */
     public function updateAll(): int
     {
-        $positions = $this->positionRepository->findAll(['post_status' => 'any']);
+        $positions = $this->positions->find(new PositionQuery(status: RecordStatus::Any));
         $count = 0;
 
         foreach ($positions as $position) {

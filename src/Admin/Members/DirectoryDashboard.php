@@ -13,7 +13,7 @@ use Scrutiny\Privacy\PersonalDataPolicy;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
 
@@ -34,7 +34,7 @@ use function wp_add_dashboard_widget;
  */
 class DirectoryDashboard
 {
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     private GroupFactory $groupFactory;
     private PositionViewFactory $positionViewFactory;
     private PositionRepository $positionRepository;
@@ -46,7 +46,7 @@ class DirectoryDashboard
      * Constructor
      *
      * @param Configuration       $configuration       Amber configuration
-     * @param MemberRepository    $memberRepository    Member repository
+     * @param MemberLookup    $memberRepository    Member repository
      * @param GroupFactory        $groupFactory        Group factory
      * @param PositionViewFactory $positionViewFactory Position view factory
      * @param PositionRepository  $positionRepository  Position repository
@@ -54,7 +54,7 @@ class DirectoryDashboard
      */
     public function __construct(
         Configuration $configuration,
-        MemberRepository $memberRepository,
+        MemberLookup $memberRepository,
         GroupFactory $groupFactory,
         PositionViewFactory $positionViewFactory,
         PositionRepository $positionRepository,

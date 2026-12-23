@@ -11,7 +11,7 @@ use Amber\Managers\SortValueRefresher;
 use BleedingDeacons\WpMocks\WpState;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberFinder;
 use WP_Post;
 
 /*
@@ -48,7 +48,7 @@ beforeEach(function () {
         $this->stored[] = "intergroup meeting {$id}";
     });
 
-    $this->members = $this->createMock(MemberRepository::class);
+    $this->members = $this->createMock(MemberFinder::class);
     $this->refresher = new SortValueRefresher(
         $configuration,
         $this->postTypes(),
@@ -142,7 +142,7 @@ it('stores the values of an import, which saves over ajax', function () {
 });
 
 it('refreshes the members who show the name of what was saved', function () {
-    $this->members->method('findAll')->willReturn([
+    $this->members->method('find')->willReturn([
         ($this->member)(1, 7, 0),
         ($this->member)(2, 0, 30),
         ($this->member)(3, 9, 31),
@@ -156,7 +156,7 @@ it('refreshes the members who show the name of what was saved', function () {
 });
 
 it('reads no members when nothing they name was saved', function () {
-    $this->members->expects($this->never())->method('findAll');
+    $this->members->expects($this->never())->method('find');
 
     $this->refresher->noteMember(50, ($this->post)(50));
     $this->refresher->refresh();
@@ -209,7 +209,7 @@ it('ignores the blank post behind an Add New screen', function () {
 });
 
 it('carries on past a record that cannot be read', function () {
-    $this->members->method('findAll')->willThrowException(new \RuntimeException('no database'));
+    $this->members->method('find')->willThrowException(new \RuntimeException('no database'));
     $this->refresher->noteMember(666, ($this->post)(666));
     $this->refresher->noteMember(50, ($this->post)(50));
     $this->refresher->notePosition(7, ($this->post)(7));

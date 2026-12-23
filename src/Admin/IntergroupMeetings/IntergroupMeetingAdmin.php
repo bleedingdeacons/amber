@@ -19,11 +19,12 @@ use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceReposito
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Meetings\Interfaces\Meeting;
 use Unity\Meetings\Interfaces\MeetingRepository;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
 use Unity\Positions\Interfaces\PositionRepository;
@@ -55,7 +56,7 @@ class IntergroupMeetingAdmin
     private IntergroupMeetingOfficerAttendanceFactory $officerAttendanceFactory;
     private IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository;
     private GroupRepository $groupRepository;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     private PositionFactory $positionFactory;
     private PositionRepository $positionRepository;
     private PositionViewFactory $positionViewFactory;
@@ -79,8 +80,9 @@ class IntergroupMeetingAdmin
      * @param IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository Group attendance repository
      * @param IntergroupMeetingOfficerAttendanceFactory $officerAttendanceFactory Officer attendance factory
      * @param IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository Officer attendance repository
+     * @param OfficerAttendanceFinder $officerAttendance Reads the officer register
      * @param GroupRepository $groupRepository Group repository
-     * @param MemberRepository $memberRepository Member repository
+     * @param MemberLookup $memberRepository Member repository
      * @param PositionFactory $positionFactory Position factory
      * @param PositionRepository $positionRepository Position repository
      * @param PositionViewFactory $positionViewFactory Position view factory
@@ -95,8 +97,9 @@ class IntergroupMeetingAdmin
         IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository,
         IntergroupMeetingOfficerAttendanceFactory $officerAttendanceFactory,
         IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository,
+        private readonly OfficerAttendanceFinder $officerAttendance,
         GroupRepository $groupRepository,
-        MemberRepository $memberRepository,
+        MemberLookup $memberRepository,
         PositionFactory $positionFactory,
         PositionRepository $positionRepository,
         PositionViewFactory $positionViewFactory,
@@ -294,7 +297,7 @@ class IntergroupMeetingAdmin
         // Filtered by the meeting's own date rather than by the
         // _intergroup_meeting_date_sortable meta, which may not exist or may
         // be in a different date format.
-        foreach ($this->officerAttendanceRepository->findAll(['officer_id' => $positionId]) as $record) {
+        foreach ($this->officerAttendance->findByPosition($positionId) as $record) {
             $meeting = $this->intergroupMeetingRepository->findById($record->getIntergroupMeetingId());
             $timestamp = $meeting ? strtotime($meeting->getDate()) : false;
 
@@ -323,29 +326,6 @@ class IntergroupMeetingAdmin
                     . ' — ' . $rowsUpdated . ' record(s) updated');
             }
         }
-    }
-
-    /**
-     * Find the intergroup meeting scheduled for today.
-     *
-     * Queries published intergroup meetings whose date matches today's date.
-     *
-     * @return IntergroupMeeting|null The today's meeting, or null if none found
-     */
-    private function findTodaysIntergroupMeeting(): ?IntergroupMeeting
-    {
-        $today = wp_date('Y-m-d');
-
-        $meetings = $this->intergroupMeetingRepository->findAll([
-            'meta_key'   => '_intergroup_meeting_date_sortable',
-            'meta_value' => $today,
-        ]);
-
-        if (empty($meetings)) {
-            return null;
-        }
-
-        return $meetings[0];
     }
 
     /**

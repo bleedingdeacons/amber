@@ -9,7 +9,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\IntergroupMeetings\Interfaces\AttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 
 /**
  * The past meetings the attendance and report screens let someone choose from.
@@ -22,10 +23,9 @@ final class AttendanceLabels
      * A label in more than one register is listed once, placed by the latest
      * meeting any of them has for it.
      *
-     * @param AttendanceRepository<object> ...$registers
      * @return array<int, string>
      */
-    public static function newestFirst(AttendanceRepository ...$registers): array
+    public static function newestFirst(GroupAttendanceFinder|OfficerAttendanceFinder ...$registers): array
     {
         $latest = [];
 

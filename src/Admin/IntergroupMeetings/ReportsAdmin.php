@@ -11,8 +11,8 @@ if (!defined('ABSPATH')) {
 
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
 
@@ -42,8 +42,8 @@ use function wp_unslash;
  */
 class ReportsAdmin
 {
-    private IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository;
-    private IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository;
+    private GroupAttendanceFinder $groupAttendance;
+    private OfficerAttendanceFinder $officerAttendance;
     private PositionRepository $positionRepository;
     private PositionViewFactory $positionViewFactory;
     private GroupRepository $groupRepository;
@@ -87,23 +87,23 @@ class ReportsAdmin
     /**
      * Constructor
      *
-     * @param IntergroupMeetingGroupAttendanceRepository   $groupAttendanceRepository   Group attendance repository
-     * @param IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository Officer attendance repository
+     * @param GroupAttendanceFinder   $groupAttendance   Reads the group register
+     * @param OfficerAttendanceFinder $officerAttendance Reads the officer register
      * @param PositionRepository                           $positionRepository          Position repository
      * @param PositionViewFactory                          $positionViewFactory         Position view factory
      * @param GroupRepository                              $groupRepository             Group repository
      * @param GroupViewFactory                             $groupViewFactory            Group view factory
      */
     public function __construct(
-        IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository,
-        IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository,
+        GroupAttendanceFinder $groupAttendance,
+        OfficerAttendanceFinder $officerAttendance,
         PositionRepository $positionRepository,
         PositionViewFactory $positionViewFactory,
         GroupRepository $groupRepository,
         GroupViewFactory $groupViewFactory
     ) {
-        $this->groupAttendanceRepository = $groupAttendanceRepository;
-        $this->officerAttendanceRepository = $officerAttendanceRepository;
+        $this->groupAttendance = $groupAttendance;
+        $this->officerAttendance = $officerAttendance;
         $this->positionRepository = $positionRepository;
         $this->positionViewFactory = $positionViewFactory;
         $this->groupRepository = $groupRepository;
@@ -134,7 +134,7 @@ class ReportsAdmin
      */
     public function renderPage(): void
     {
-        $labels = AttendanceLabels::newestFirst($this->groupAttendanceRepository, $this->officerAttendanceRepository);
+        $labels = AttendanceLabels::newestFirst($this->groupAttendance, $this->officerAttendance);
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $selectedLabel = isset($_GET['meeting_label']) ? sanitize_text_field(wp_unslash($_GET['meeting_label'])) : '';
@@ -547,7 +547,7 @@ class ReportsAdmin
      */
     private function getAttendedPositionIds(string $meetingLabel): array
     {
-        $records = $this->officerAttendanceRepository->findAll(['meeting_label' => $meetingLabel]);
+        $records = $this->officerAttendance->findByMeetingLabel($meetingLabel);
 
         $positionIds = [];
         foreach ($records as $record) {
@@ -633,7 +633,7 @@ class ReportsAdmin
      */
     private function getGroupAttendanceMap(string $meetingLabel): array
     {
-        $records = $this->groupAttendanceRepository->findAll(['meeting_label' => $meetingLabel]);
+        $records = $this->groupAttendance->findByMeetingLabel($meetingLabel);
 
         $map = [];
         foreach ($records as $record) {
