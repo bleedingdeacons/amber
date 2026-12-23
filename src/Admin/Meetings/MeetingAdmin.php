@@ -82,7 +82,7 @@ class MeetingAdmin
         add_filter('manage_edit-' . $this->postTypes->meeting() . '_columns', [$this, 'addCustomColumns'], 99);
         add_action('manage_' . $this->postTypes->meeting() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
         add_filter('manage_edit-' . $this->postTypes->meeting() . '_sortable_columns', [$this, 'makeSortableColumns']);
-        add_action('pre_get_posts', [$this, 'handleCustomSorting']);
+        add_filter('posts_orderby', [$this, 'sortByGroupName'], 10, 2);
 
         // Ensure the group column is visible by default
         add_filter('default_hidden_columns', [$this, 'setDefaultHiddenColumns'], 10, 2);
@@ -322,38 +322,51 @@ class MeetingAdmin
     }
 
     /**
-     * Handle custom sorting for the columns
+     * Sort by the name of the meeting's group, as the Group column shows it
      *
-     * @param WP_Query $query WordPress query object
+     * The name is looked up as the list is read rather than copied onto the
+     * meeting, so a renamed group needs nothing refreshed. It is a subquery
+     * rather than a join so that a meeting is never listed twice, and so that
+     * it cannot clash with the joins a search adds.
+     *
+     * A meeting with no group sorts after the rest. Meetings of one group sort
+     * by title, then ID, so that none is repeated or missed between pages.
+     *
+     * @param string $orderby The ORDER BY clause
+     * @param WP_Query $query The query object
+     * @return string Modified ORDER BY clause
      */
-    public function handleCustomSorting(WP_Query $query): void
+    public function sortByGroupName(string $orderby, WP_Query $query): string
+    {
+        if ($query->get('orderby') !== 'group' || !$this->isMeetingList($query)) {
+            return $orderby;
+        }
+
+        global $wpdb;
+
+        $order = $query->get('order');
+        $direction = is_string($order) && strtoupper($order) === 'ASC' ? 'ASC' : 'DESC';
+
+        $groupName = "SELECT sort_group.post_title FROM {$wpdb->postmeta} AS sort_meta"
+            . " INNER JOIN {$wpdb->posts} AS sort_group ON sort_group.ID = CAST(sort_meta.meta_value AS UNSIGNED)"
+            . " AND sort_group.post_type = '" . $this->postTypes->group() . "'"
+            . " WHERE sort_meta.post_id = {$wpdb->posts}.ID"
+            . " AND sort_meta.meta_key = '" . $this->meeting_config['GROUP_META_KEY'] . "'"
+            . ' ORDER BY sort_meta.meta_id LIMIT 1';
+
+        return "COALESCE(NULLIF(({$groupName}), ''), 'zzz_none') {$direction},"
+            . " {$wpdb->posts}.post_title ASC, {$wpdb->posts}.ID ASC";
+    }
+
+    /** Whether this is the query behind the admin's list of meetings. */
+    private function isMeetingList(WP_Query $query): bool
     {
         if (!is_admin() || !$query->is_main_query()) {
-            return;
+            return false;
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->postTypes->meeting()) {
-            return;
-        }
-
-        $orderby = $query->get('orderby');
-
-        if ($orderby === 'group') {
-            // Use a LEFT JOIN approach via meta_query to include posts without the meta key
-            $query->set('meta_query', [
-                'relation' => 'OR',
-                [
-                    'key' => $this->meeting_config['GROUP_META_KEY'],
-                    'compare' => 'EXISTS',
-                ],
-                [
-                    'key' => $this->meeting_config['GROUP_META_KEY'],
-                    'compare' => 'NOT EXISTS',
-                ],
-            ]);
-            $query->set('orderby', 'meta_value_num');
-        }
+        return $screen && $screen->post_type === $this->postTypes->meeting();
     }
 
     /**
@@ -364,12 +377,7 @@ class MeetingAdmin
      */
     private function isSearchQuery(WP_Query $query): bool
     {
-        if (!is_admin() || !$query->is_main_query() || !$query->is_search()) {
-            return false;
-        }
-
-        $screen = get_current_screen();
-        return $screen && $screen->post_type === $this->postTypes->meeting();
+        return $query->is_search() && $this->isMeetingList($query);
     }
 
     /**

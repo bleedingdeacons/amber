@@ -9,6 +9,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Positions\PositionSortValues;
 use Amber\Core\PostTypes;
@@ -19,10 +20,12 @@ use Unity\Members\Interfaces\MemberRepository;
 use WP_Post;
 
 use function add_action;
+use function get_post_type;
 use function maybe_unserialize;
 
 /**
- * Keeps the values the Members and Positions lists sort by up to date.
+ * Keeps the values the Members, Positions and Intergroup Meetings lists sort by
+ * up to date.
  *
  * WordPress announces a saved post before its ACF fields are written, whether
  * the save came from the edit screen, an import or the API. So a save is only
@@ -32,6 +35,9 @@ use function maybe_unserialize;
  * Some values are copied from another record, so a save can also touch
  * records that were not saved: a member's position shows its holder, and
  * members show the names of their position and home group.
+ *
+ * An intergroup meeting's fields can also be written with no save at all, which
+ * is how the API checks an attendee in. Those writes are noted as well.
  */
 class SortValueRefresher
 {
@@ -49,15 +55,19 @@ class SortValueRefresher
     /** @var array<int, true> Groups saved in this request */
     private array $groups = [];
 
+    /** @var array<int, true> Intergroup meetings saved or checked in to in this request */
+    private array $intergroupMeetings = [];
+
     /** The ACF field naming a member's position; empty when there is none. */
     private readonly string $positionField;
 
     public function __construct(
         Configuration $configuration,
-        PostTypes $postTypes,
+        private readonly PostTypes $postTypes,
         private readonly MemberRepository $memberRepository,
         private readonly MemberSortValues $memberSortValues,
-        private readonly PositionSortValues $positionSortValues
+        private readonly PositionSortValues $positionSortValues,
+        private readonly IntergroupMeetingSortValues $intergroupMeetingSortValues
     ) {
         $field = $configuration->getConfig(Member::class)['FIELD_INTERGROUP_POSITION'] ?? '';
         $this->positionField = is_string($field) ? $field : '';
@@ -65,6 +75,11 @@ class SortValueRefresher
         add_action('save_post_' . $postTypes->member(), [$this, 'noteMember'], 10, 2);
         add_action('save_post_' . $postTypes->position(), [$this, 'notePosition'], 10, 2);
         add_action('save_post_' . $postTypes->group(), [$this, 'noteGroup'], 10, 2);
+        add_action('save_post_' . $postTypes->intergroupMeeting(), [$this, 'noteIntergroupMeeting'], 10, 2);
+
+        foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $written) {
+            add_action($written, [$this, 'noteFieldWritten'], 10, 3);
+        }
 
         // Before priority 1, where WordPress sends the page: the next request
         // should find the values stored.
@@ -103,6 +118,31 @@ class SortValueRefresher
         }
     }
 
+    public function noteIntergroupMeeting(int $postId, WP_Post $post): void
+    {
+        if ($post->post_status !== 'auto-draft') {
+            $this->intergroupMeetings[$postId] = true;
+        }
+    }
+
+    /**
+     * Runs for every post meta written on the site, so the cheap tests come
+     * first. A key starting with an underscore is not a field: it is
+     * WordPress's or ACF's own, or one of the values stored here.
+     *
+     * @param mixed $metaId One ID, or a list of them when deleted
+     */
+    public function noteFieldWritten(mixed $metaId, int $postId, string $key): void
+    {
+        if (str_starts_with($key, '_') || isset($this->intergroupMeetings[$postId])) {
+            return;
+        }
+
+        if (get_post_type($postId) === $this->postTypes->intergroupMeeting()) {
+            $this->intergroupMeetings[$postId] = true;
+        }
+    }
+
     /** Store the sort values of everything the request's saves touched. */
     public function refresh(): void
     {
@@ -114,8 +154,10 @@ class SortValueRefresher
         $positions = $this->positions + $this->heldPositions;
         $groups = $this->groups;
         $renamed = $this->positions;
+        $intergroupMeetings = $this->intergroupMeetings;
 
         $this->members = $this->positions = $this->heldPositions = $this->groups = [];
+        $this->intergroupMeetings = [];
 
         $this->attempt('members naming a saved position or group', function () use (&$members, $renamed, $groups): void {
             $members += $this->membersNaming($renamed, $groups);
@@ -129,6 +171,13 @@ class SortValueRefresher
 
         foreach (array_keys($positions) as $positionId) {
             $this->attempt("position {$positionId}", fn () => $this->positionSortValues->update($positionId));
+        }
+
+        foreach (array_keys($intergroupMeetings) as $meetingId) {
+            $this->attempt(
+                "intergroup meeting {$meetingId}",
+                fn () => $this->intergroupMeetingSortValues->update($meetingId)
+            );
         }
     }
 
@@ -147,7 +196,7 @@ class SortValueRefresher
             return $naming;
         }
 
-        foreach ($this->memberRepository->findAll() as $member) {
+        foreach ($this->memberRepository->findAll(['post_status' => 'any']) as $member) {
             if (isset($positions[$member->getIntergroupPosition()]) || isset($groups[$member->getHomeGroup()])) {
                 $naming[$member->getId()] = true;
             }

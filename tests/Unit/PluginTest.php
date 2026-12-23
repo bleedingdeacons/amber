@@ -9,6 +9,9 @@ use Amber\Plugin;
 use BleedingDeacons\WpMocks\WpState;
 use ReflectionProperty;
 use RuntimeException;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\Members\Interfaces\MemberRepository;
+use Unity\Positions\Interfaces\PositionRepository;
 
 /*
  * Tests for the plugin orchestrator.
@@ -90,6 +93,22 @@ it('runs the metadata migration and records the new version when the version cha
     // Empty repositories mean nothing to migrate, but the run still stamps
     // the current version so it won't repeat on the next request.
     expect(WpState::$options['amber_db_version'])->toBe('0.0.0');
+});
+
+it('rebuilds the sort values of all three lists when the version changes', function () {
+    $container = $this->mockContainer();
+
+    foreach ([MemberRepository::class, PositionRepository::class, IntergroupMeetingRepository::class] as $repository) {
+        // Drafts too, because the lists show them.
+        $records = $this->createMock($repository);
+        $records->expects($this->once())->method('findAll')->with(['post_status' => 'any'])->willReturn([]);
+        $container->register($repository, static fn () => $records);
+    }
+
+    Plugin::init($container);
+    $this->setOption('amber_db_version', 'an-old-version');
+
+    Plugin::maybeRunMigrations();
 });
 
 it('skips migration when the version is unchanged', function () {

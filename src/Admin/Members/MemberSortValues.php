@@ -40,7 +40,7 @@ class MemberSortValues
      */
     public function updateAll(): int
     {
-        $members = $this->memberRepository->findAll();
+        $members = $this->memberRepository->findAll(['post_status' => 'any']);
         $count = 0;
 
         foreach ($members as $member) {

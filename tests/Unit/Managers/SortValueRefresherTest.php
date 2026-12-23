@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Amber\Tests\Unit\Managers;
 
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Positions\PositionSortValues;
 use Amber\Managers\SortValueRefresher;
@@ -42,6 +43,10 @@ beforeEach(function () {
     $positionValues->method('update')->willReturnCallback(function (int $id): void {
         $this->stored[] = "position {$id}";
     });
+    $intergroupMeetingValues = $this->createMock(IntergroupMeetingSortValues::class);
+    $intergroupMeetingValues->method('update')->willReturnCallback(function (int $id): void {
+        $this->stored[] = "intergroup meeting {$id}";
+    });
 
     $this->members = $this->createMock(MemberRepository::class);
     $this->refresher = new SortValueRefresher(
@@ -49,7 +54,8 @@ beforeEach(function () {
         $this->postTypes(),
         $this->members,
         $memberValues,
-        $positionValues
+        $positionValues,
+        $intergroupMeetingValues
     );
 
     $this->post = static fn (int $id, string $status = 'publish'): WP_Post =>
@@ -66,7 +72,10 @@ beforeEach(function () {
 });
 
 it('listens for saves and for the end of the request', function () {
-    foreach (['save_post_intergroup-member', 'save_post_intergroup-position', 'save_post_tsml_group', 'shutdown'] as $hook) {
+    foreach (['save_post_intergroup-member', 'save_post_intergroup-position', 'save_post_tsml_group', 'save_post_intergroup-meeting', 'shutdown'] as $hook) {
+        $this->assertHookAdded($hook);
+    }
+    foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $hook) {
         $this->assertHookAdded($hook);
     }
 });
@@ -153,10 +162,46 @@ it('reads no members when nothing they name was saved', function () {
     $this->refresher->refresh();
 });
 
+it('stores the values of a saved intergroup meeting', function () {
+    $this->refresher->noteIntergroupMeeting(90, ($this->post)(90));
+    expect($this->stored)->toBe([]);
+
+    $this->refresher->refresh();
+    $this->refresher->refresh();
+
+    expect($this->stored)->toBe(['intergroup meeting 90']);
+});
+
+it('stores the values of an intergroup meeting checked in to without a save', function () {
+    // The API writes the attendee fields and never saves the post.
+    WpState::$postTypes[90] = 'intergroup-meeting';
+    $this->refresher->noteFieldWritten(1, 90, 'attending_groups');
+    $this->refresher->noteFieldWritten(2, 90, 'attending_officers');
+    $this->refresher->noteFieldWritten([3, 4], 90, 'attending_officers');
+
+    $this->refresher->refresh();
+
+    expect($this->stored)->toBe(['intergroup meeting 90']);
+});
+
+it('ignores a write that is not an intergroup meeting field', function (string $type, string $key) {
+    WpState::$postTypes[90] = $type;
+    $this->refresher->noteFieldWritten(1, 90, $key);
+
+    $this->refresher->refresh();
+
+    expect($this->stored)->toBe([]);
+})->with([
+    'another kind of post'  => ['page', 'attending_groups'],
+    'an edit lock'          => ['intergroup-meeting', '_edit_lock'],
+    'a value stored here'   => ['intergroup-meeting', '_intergroup_meeting_attendee_count'],
+]);
+
 it('ignores the blank post behind an Add New screen', function () {
     $this->refresher->noteMember(50, ($this->post)(50, 'auto-draft'));
     $this->refresher->notePosition(7, ($this->post)(7, 'auto-draft'));
     $this->refresher->noteGroup(30, ($this->post)(30, 'auto-draft'));
+    $this->refresher->noteIntergroupMeeting(90, ($this->post)(90, 'auto-draft'));
 
     $this->refresher->refresh();
 

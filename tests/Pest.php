@@ -36,6 +36,7 @@ pest()->extend(AmberTestCase::class)->in(
     'Unit/Admin/IntergroupMeetings/IntergroupMeetingAdminTest.php',
     'Unit/Admin/IntergroupMeetings/IntergroupMeetingAttendanceDashboardTest.php',
     'Unit/Admin/IntergroupMeetings/IntergroupMeetingDashboardTest.php',
+    'Unit/Admin/IntergroupMeetings/IntergroupMeetingSortValuesTest.php',
     'Unit/Admin/IntergroupMeetings/ReportsAdminTest.php',
     'Unit/Core',
     'Unit/Shortcodes',

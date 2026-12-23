@@ -37,8 +37,6 @@ use function get_current_screen;
 use function get_edit_post_link;
 use function get_post_type;
 use function is_admin;
-use function update_post_meta;
-use function delete_post_meta;
 use function wp_doing_ajax;
 use const DOING_AUTOSAVE;
 use const WP_DEBUG;
@@ -123,7 +121,7 @@ class IntergroupMeetingAdmin
         add_action('manage_' . $this->postTypes->intergroupMeeting() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
         add_filter('manage_edit-' . $this->postTypes->intergroupMeeting() . '_sortable_columns', [$this, 'makeColumnsSortable']);
         add_filter('pre_get_posts', [$this, 'handleCustomColumnSorting']);
-        add_action('acf/save_post', [$this, 'updateIntergroupMeetingMetadataOnSave'], 20);
+        add_action('acf/save_post', [$this, 'syncAttendanceOnSave'], 20);
         add_action('admin_head', [$this, 'addAdminColumnStyles']);
         add_filter('acf/fields/relationship/result', [$this, 'addPositionName'], 10, 4);
         add_filter('acf/fields/relationship/result', [$this, 'addMemberNameToPosition'], 10, 4);
@@ -348,24 +346,6 @@ class IntergroupMeetingAdmin
         }
 
         return $meetings[0];
-    }
-
-    /**
-     * Set up metadata for all intergroup meetings
-     *
-     * @return int Number of meetings updated
-     */
-    public function setupAllIntergroupMeetingsMetadata(): int
-    {
-        $meetings = $this->intergroupMeetingRepository->findAll();
-        $count = 0;
-
-        foreach ($meetings as $meeting) {
-            $this->updateIntergroupMeetingMetadata($meeting->getId());
-            $count++;
-        }
-
-        return $count;
     }
 
     /**
@@ -635,14 +615,14 @@ class IntergroupMeetingAdmin
     }
 
     /**
-     * Update intergroup meeting metadata when saved via ACF
+     * Bring the attendance registers into line when a meeting is saved via ACF
      *
      * Hooked to acf/save_post at priority 20 so ACF fields are
      * already persisted when we read them.
      *
      * @param int $postId The post ID
      */
-    public function updateIntergroupMeetingMetadataOnSave(int $postId): void
+    public function syncAttendanceOnSave(int $postId): void
     {
         if (get_post_type($postId) !== $this->postTypes->intergroupMeeting()) {
             return;
@@ -655,34 +635,21 @@ class IntergroupMeetingAdmin
             return;
         }
 
-        $this->updateIntergroupMeetingMetadata($postId);
+        $this->syncAttendance($postId);
     }
 
     /**
-     * Update all metadata for an intergroup meeting
+     * Sync attendance records with the current attendee lists
      *
      * @param int $meetingId The intergroup meeting ID
      */
-    public function updateIntergroupMeetingMetadata(int $meetingId): void
+    private function syncAttendance(int $meetingId): void
     {
         $meeting = $this->intergroupMeetingFactory->createFromSource($meetingId);
         if (!$meeting) {
             return;
         }
 
-        // Update date metadata for sorting
-        $date = $meeting->getDate();
-        if (!empty($date)) {
-            update_post_meta($meetingId, '_intergroup_meeting_date_sortable', $date);
-        } else {
-            delete_post_meta($meetingId, '_intergroup_meeting_date_sortable');
-        }
-
-        // Update attendee count metadata for sorting
-        $totalAttendees = count($meeting->getGroupAttendees()) + count($meeting->getOfficersAttending());
-        update_post_meta($meetingId, '_intergroup_meeting_attendee_count', $totalAttendees);
-
-        // Sync attendance records with the current attendee lists
         $this->syncGroupAttendance($meeting);
         $this->syncOfficerAttendance($meeting);
     }

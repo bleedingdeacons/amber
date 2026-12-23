@@ -16,6 +16,7 @@ use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAttendanceDashboard;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\IntergroupMeetings\ReportsAdmin;
 use Amber\Admin\Meetings\MeetingAdmin;
 use Amber\Admin\Meetings\MeetingDashboard;
@@ -209,13 +210,18 @@ class AmberServiceProvider
             );
         });
 
+        $container->register(IntergroupMeetingSortValues::class, function (ContainerInterface $c) {
+            return new IntergroupMeetingSortValues($c->get(IntergroupMeetingRepository::class));
+        });
+
         $container->register(SortValueRefresher::class, function (ContainerInterface $c) {
             return new SortValueRefresher(
                 $c->get(Configuration::class),
                 $c->get(PostTypes::class),
                 $c->get(MemberRepository::class),
                 $c->get(MemberSortValues::class),
-                $c->get(PositionSortValues::class)
+                $c->get(PositionSortValues::class),
+                $c->get(IntergroupMeetingSortValues::class)
             );
         });
 

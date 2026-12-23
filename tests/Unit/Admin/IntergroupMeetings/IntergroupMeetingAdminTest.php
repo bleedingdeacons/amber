@@ -413,10 +413,10 @@ describe('save and attendance sync', function () {
 
         $this->m['igmFactory']->expects($this->never())->method('createFromSource');
 
-        $this->admin->updateIntergroupMeetingMetadataOnSave(42);
+        $this->admin->syncAttendanceOnSave(42);
     });
 
-    it('stamps the sort meta and syncs added and removed attendees on save', function () {
+    it('syncs added and removed attendees on save', function () {
         WpState::$postTypes[1] = IGM_TYPE;
 
         // The meeting now lists group 2 & 3 and officer 11 & 12.
@@ -466,40 +466,7 @@ describe('save and attendance sync', function () {
         $this->m['offAttRepo']->expects($this->once())->method('save');
         $this->m['offAttRepo']->expects($this->once())->method('deleteFor')->with(1, 10);
 
-        $this->admin->updateIntergroupMeetingMetadataOnSave(1);
-
-        // Sort meta stamped.
-        expect(WpState::$postMeta[1]['_intergroup_meeting_date_sortable'])->toBe('2026-03-10')
-            ->and(WpState::$postMeta[1]['_intergroup_meeting_attendee_count'])->toBe(4);
-    });
-
-    it('clears the sort meta for a meeting saved without a date', function () {
-        WpState::$postTypes[1] = IGM_TYPE;
-        WpState::$postMeta[1]['_intergroup_meeting_date_sortable'] = 'stale';
-
-        $meeting = ($this->igm)(1, 'IG', '', [], []);
-        $this->m['igmFactory']->method('createFromSource')->willReturn($meeting);
-        $this->m['groupAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-        $this->m['offAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-
-        $this->admin->updateIntergroupMeetingMetadata(1);
-
-        expect(WpState::$postMeta[1])->not->toHaveKey('_intergroup_meeting_date_sortable');
-    });
-
-    it('walks every meeting when setting up all metadata', function () {
-        $this->m['igmRepo']->method('findAll')->willReturn([
-            ($this->igm)(1, 'A', '2026-01-01'),
-            ($this->igm)(2, 'B', '2026-02-01'),
-        ]);
-        // createFromSource is used inside updateIntergroupMeetingMetadata.
-        $this->m['igmFactory']->method('createFromSource')->willReturnCallback(
-            fn (int $id) => ($this->igm)($id, 'M' . $id, '2026-0' . $id . '-01')
-        );
-        $this->m['groupAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-        $this->m['offAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-
-        expect($this->admin->setupAllIntergroupMeetingsMetadata())->toBe(2);
+        $this->admin->syncAttendanceOnSave(1);
     });
 });
 

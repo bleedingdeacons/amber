@@ -15,6 +15,7 @@ use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\IntergroupMeetings\ReportsAdmin;
 use Amber\Admin\Meetings\MeetingAdmin;
 use Amber\Admin\Meetings\MeetingDashboard;
@@ -176,7 +177,7 @@ class Plugin
      * Run one-off metadata migrations when the plugin version changes.
      *
      * Compares the stored version against AMBER_VERSION and, on mismatch,
-     * regenerates all position and member sort-key metadata so that column sorting
+     * regenerates all position, member and intergroup meeting sort-key metadata so that column sorting
      * works correctly without a manual WP-CLI step after deployment.
      */
     public static function maybeRunMigrations(): void
@@ -198,11 +199,16 @@ class Plugin
             $members = self::getContainer()->get(MemberSortValues::class);
             $memberCount = $members->updateAll();
 
+            /** @var IntergroupMeetingSortValues $intergroupMeetings */
+            $intergroupMeetings = self::getContainer()->get(IntergroupMeetingSortValues::class);
+            $intergroupMeetingCount = $intergroupMeetings->updateAll();
+
             self::logInfo('Amber migration complete', [
                 'from'              => $storedVersion ?: '(none)',
                 'to'                => $currentVersion,
                 'positions_updated' => (string) $positionCount,
                 'members_updated'   => (string) $memberCount,
+                'intergroup_meetings_updated' => (string) $intergroupMeetingCount,
             ]);
         } catch (\Throwable $e) {
             self::logError('Amber migration failed', [

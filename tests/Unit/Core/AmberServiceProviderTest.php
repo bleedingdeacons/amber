@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Amber\Tests\Unit\Core;
 
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Positions\PositionSortValues;
 use Amber\Managers\SortValueRefresher;
@@ -67,6 +68,7 @@ const AMBER_SERVICES = [
     DeveloperDashboard::class         => DeveloperDashboard::class,
     MemberSortValues::class           => MemberSortValues::class,
     PositionSortValues::class         => PositionSortValues::class,
+    IntergroupMeetingSortValues::class => IntergroupMeetingSortValues::class,
     SortValueRefresher::class         => SortValueRefresher::class,
 ];
 

@@ -47,7 +47,7 @@ class PositionSortValues
      */
     public function updateAll(): int
     {
-        $positions = $this->positionRepository->findAll();
+        $positions = $this->positionRepository->findAll(['post_status' => 'any']);
         $count = 0;
 
         foreach ($positions as $position) {
