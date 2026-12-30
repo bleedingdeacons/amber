@@ -13,7 +13,7 @@ use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 
 use function add_action;
 use function esc_html;
@@ -34,7 +34,7 @@ class IntergroupMeetingDashboard
     private IntergroupMeetingRepository $intergroupMeetingRepository;
     private IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository;
     private IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
 
     /**
      * Constructor
@@ -42,13 +42,13 @@ class IntergroupMeetingDashboard
      * @param IntergroupMeetingRepository $intergroupMeetingRepository Intergroup meeting repository
      * @param IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository Group attendance repository
      * @param IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository Officer attendance repository
-     * @param MemberRepository $memberRepository Member repository
+     * @param MemberLookup $memberRepository Member repository
      */
     public function __construct(
         IntergroupMeetingRepository $intergroupMeetingRepository,
         IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository,
         IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository,
-        MemberRepository $memberRepository
+        MemberLookup $memberRepository
     ) {
         $this->intergroupMeetingRepository = $intergroupMeetingRepository;
         $this->groupAttendanceRepository = $groupAttendanceRepository;

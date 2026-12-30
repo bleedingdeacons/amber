@@ -20,7 +20,7 @@ use BleedingDeacons\WpMocks\WpState;
 covers(MenuRegistrar::class);
 
 it('registers the intergroup top level menu', function () {
-    MenuRegistrar::registerMenus();
+    MenuRegistrar::registerMenus($this->postTypes());
 
     $top = array_filter(WpState::$menus, static fn (array $m): bool => $m['type'] === 'menu');
 
@@ -29,7 +29,7 @@ it('registers the intergroup top level menu', function () {
 });
 
 it('gives every content type a submenu under intergroup', function () {
-    MenuRegistrar::registerMenus();
+    MenuRegistrar::registerMenus($this->postTypes());
 
     $submenuTargets = array_column(
         array_filter(WpState::$menus, static fn (array $m): bool => $m['type'] === 'submenu'),
@@ -50,7 +50,7 @@ it('gives every content type a submenu under intergroup', function () {
 });
 
 it('hangs submenus off the intergroup parent', function () {
-    MenuRegistrar::registerMenus();
+    MenuRegistrar::registerMenus($this->postTypes());
 
     $submenus = array_filter(WpState::$menus, static fn (array $m): bool => $m['type'] === 'submenu');
 
@@ -62,7 +62,7 @@ it('hangs submenus off the intergroup parent', function () {
 it('removes the duplicate default submenu', function () {
     // add_menu_page auto-creates a submenu echoing the top-level slug;
     // leaving it in would show "Intergroup > Intergroup".
-    MenuRegistrar::registerMenus();
+    MenuRegistrar::registerMenus($this->postTypes());
 
     expect(WpState::$removedSubmenus)->toContain([MenuRegistrar::MENU_SLUG, MenuRegistrar::MENU_SLUG]);
 });

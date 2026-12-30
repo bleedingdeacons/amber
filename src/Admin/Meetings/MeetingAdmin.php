@@ -9,14 +9,14 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Scribe\HasLogger;
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
 
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 
 use WP_Query;
 
@@ -38,33 +38,11 @@ use function is_admin;
  */
 class MeetingAdmin
 {
-    use HasLogger;
-
-    /**
-     * Last resort for GROUP_POST_TYPE when the meeting provider does not
-     * publish it.
-     *
-     * This is deliberately a fallback and not the source of truth: the value
-     * belongs to whichever plugin provides meetings, and TSML for Unity
-     * publishes it. It exists because the alternative is worse -- the key was
-     * once absent entirely, which interpolated into the join as
-     * `post_type = ''`, matched no row, and made group-name search quietly
-     * return nothing while still looking like it worked.
-     *
-     * searchWhere() references the group_post alias unconditionally, so the
-     * join has to be added whatever happens; dropping it instead would leave
-     * the WHERE pointing at a table that is not in the query.
-     */
-    private const DEFAULT_GROUP_POST_TYPE = 'tsml_group';
-
     private GroupRepository $groupRepository;
     private GroupViewFactory $groupViewFactory;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     /** @var array<string, mixed> */
     private readonly array $meeting_config;
-
-    /** Keeps the warning to one line per request rather than one per query. */
-    private bool $warnedMissingGroupPostType = false;
 
     /** @var array<int, array<int>> Per-request cache of groupId => [gsrMemberId, ...] */
     /** @var array<int, array<int>> */
@@ -75,13 +53,14 @@ class MeetingAdmin
      *
      * @param GroupRepository $groupRepository
      * @param GroupViewFactory $groupViewFactory
-     * @param MemberRepository $memberRepository
+     * @param MemberLookup $memberRepository
      */
     public function __construct(
         Configuration $configuration,
+        private readonly PostTypes $postTypes,
         GroupRepository $groupRepository,
         GroupViewFactory $groupViewFactory,
-        MemberRepository $memberRepository
+        MemberLookup $memberRepository
     ) {
         $this->meeting_config = $configuration->getConfig(Meeting::class) ?? [];
 
@@ -100,10 +79,10 @@ class MeetingAdmin
     public function registerHooks(): void
     {
         // TSML uses manage_edit-tsml_meeting_columns filter (not manage_tsml_meeting_posts_columns)
-        add_filter('manage_edit-' . $this->meeting_config['POST_TYPE'] . '_columns', [$this, 'addCustomColumns'], 99);
-        add_action('manage_' . $this->meeting_config['POST_TYPE'] . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
-        add_filter('manage_edit-' . $this->meeting_config['POST_TYPE'] . '_sortable_columns', [$this, 'makeSortableColumns']);
-        add_action('pre_get_posts', [$this, 'handleCustomSorting']);
+        add_filter('manage_edit-' . $this->postTypes->meeting() . '_columns', [$this, 'addCustomColumns'], 99);
+        add_action('manage_' . $this->postTypes->meeting() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
+        add_filter('manage_edit-' . $this->postTypes->meeting() . '_sortable_columns', [$this, 'makeSortableColumns']);
+        add_filter('posts_orderby', [$this, 'sortByGroupName'], 10, 2);
 
         // Ensure the group column is visible by default
         add_filter('default_hidden_columns', [$this, 'setDefaultHiddenColumns'], 10, 2);
@@ -123,7 +102,7 @@ class MeetingAdmin
      */
     public function setDefaultHiddenColumns(array $hidden, \WP_Screen $screen): array
     {
-        if ($screen->id === 'edit-' . $this->meeting_config['POST_TYPE']) {
+        if ($screen->id === 'edit-' . $this->postTypes->meeting()) {
             // Remove 'group' from hidden columns if present
             $hidden = array_diff($hidden, ['group', 'email']);
         }
@@ -343,38 +322,51 @@ class MeetingAdmin
     }
 
     /**
-     * Handle custom sorting for the columns
+     * Sort by the name of the meeting's group, as the Group column shows it
      *
-     * @param WP_Query $query WordPress query object
+     * The name is looked up as the list is read rather than copied onto the
+     * meeting, so a renamed group needs nothing refreshed. It is a subquery
+     * rather than a join so that a meeting is never listed twice, and so that
+     * it cannot clash with the joins a search adds.
+     *
+     * A meeting with no group sorts after the rest. Meetings of one group sort
+     * by title, then ID, so that none is repeated or missed between pages.
+     *
+     * @param string $orderby The ORDER BY clause
+     * @param WP_Query $query The query object
+     * @return string Modified ORDER BY clause
      */
-    public function handleCustomSorting(WP_Query $query): void
+    public function sortByGroupName(string $orderby, WP_Query $query): string
+    {
+        if ($query->get('orderby') !== 'group' || !$this->isMeetingList($query)) {
+            return $orderby;
+        }
+
+        global $wpdb;
+
+        $order = $query->get('order');
+        $direction = is_string($order) && strtoupper($order) === 'ASC' ? 'ASC' : 'DESC';
+
+        $groupName = "SELECT sort_group.post_title FROM {$wpdb->postmeta} AS sort_meta"
+            . " INNER JOIN {$wpdb->posts} AS sort_group ON sort_group.ID = CAST(sort_meta.meta_value AS UNSIGNED)"
+            . " AND sort_group.post_type = '" . $this->postTypes->group() . "'"
+            . " WHERE sort_meta.post_id = {$wpdb->posts}.ID"
+            . " AND sort_meta.meta_key = '" . $this->meeting_config['GROUP_META_KEY'] . "'"
+            . ' ORDER BY sort_meta.meta_id LIMIT 1';
+
+        return "COALESCE(NULLIF(({$groupName}), ''), 'zzz_none') {$direction},"
+            . " {$wpdb->posts}.post_title ASC, {$wpdb->posts}.ID ASC";
+    }
+
+    /** Whether this is the query behind the admin's list of meetings. */
+    private function isMeetingList(WP_Query $query): bool
     {
         if (!is_admin() || !$query->is_main_query()) {
-            return;
+            return false;
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->meeting_config['POST_TYPE']) {
-            return;
-        }
-
-        $orderby = $query->get('orderby');
-
-        if ($orderby === 'group') {
-            // Use a LEFT JOIN approach via meta_query to include posts without the meta key
-            $query->set('meta_query', [
-                'relation' => 'OR',
-                [
-                    'key' => $this->meeting_config['GROUP_META_KEY'],
-                    'compare' => 'EXISTS',
-                ],
-                [
-                    'key' => $this->meeting_config['GROUP_META_KEY'],
-                    'compare' => 'NOT EXISTS',
-                ],
-            ]);
-            $query->set('orderby', 'meta_value_num');
-        }
+        return $screen && $screen->post_type === $this->postTypes->meeting();
     }
 
     /**
@@ -385,40 +377,7 @@ class MeetingAdmin
      */
     private function isSearchQuery(WP_Query $query): bool
     {
-        if (!is_admin() || !$query->is_main_query() || !$query->is_search()) {
-            return false;
-        }
-
-        $screen = get_current_screen();
-        return $screen && $screen->post_type === $this->meeting_config['POST_TYPE'];
-    }
-
-    /**
-     * The post type GROUP_META_KEY points at.
-     *
-     * Warns rather than failing silently: a missing key is not an error PHP
-     * will stop for, it is an empty string in SQL that matches nothing.
-     *
-     * @return non-empty-string
-     */
-    private function groupPostType(): string
-    {
-        $configured = $this->meeting_config['GROUP_POST_TYPE'] ?? '';
-
-        if (is_string($configured) && $configured !== '') {
-            return $configured;
-        }
-
-        if (!$this->warnedMissingGroupPostType) {
-            $this->warnedMissingGroupPostType = true;
-            self::logWarning(
-                'Meeting config publishes no GROUP_POST_TYPE; falling back to the default '
-                . 'so group-name search keeps working. The meeting provider should publish it.',
-                ['fallback' => self::DEFAULT_GROUP_POST_TYPE]
-            );
-        }
-
-        return self::DEFAULT_GROUP_POST_TYPE;
+        return $query->is_search() && $this->isMeetingList($query);
     }
 
     /**
@@ -440,7 +399,7 @@ class MeetingAdmin
         $join .= " LEFT JOIN {$wpdb->postmeta} AS group_meta ON ({$wpdb->posts}.ID = group_meta.post_id AND group_meta.meta_key = '" . $this->meeting_config['GROUP_META_KEY'] . "')";
 
         // Join to get the group post to search its title
-        $join .= " LEFT JOIN {$wpdb->posts} AS group_post ON (group_meta.meta_value = group_post.ID AND group_post.post_type = '" . $this->groupPostType() . "')";
+        $join .= " LEFT JOIN {$wpdb->posts} AS group_post ON (group_meta.meta_value = group_post.ID AND group_post.post_type = '" . $this->postTypes->group() . "')";
 
         return $join;
     }

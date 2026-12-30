@@ -12,10 +12,10 @@ use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupView;
 use Unity\Groups\Interfaces\GroupViewFactory;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendance;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendance;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Members\Interfaces\Member;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionRepository;
@@ -40,8 +40,8 @@ use Unity\Positions\Interfaces\PositionViewFactory;
 covers(ReportsAdmin::class);
 
 beforeEach(function () {
-    $this->groupAttendance     = $this->createMock(IntergroupMeetingGroupAttendanceRepository::class);
-    $this->officerAttendance   = $this->createMock(IntergroupMeetingOfficerAttendanceRepository::class);
+    $this->groupAttendance     = $this->createMock(GroupAttendanceFinder::class);
+    $this->officerAttendance   = $this->createMock(OfficerAttendanceFinder::class);
     $this->positionRepository  = $this->createMock(PositionRepository::class);
     $this->positionViewFactory = $this->createMock(PositionViewFactory::class);
     $this->groupRepository     = $this->createMock(GroupRepository::class);
@@ -152,7 +152,7 @@ it('includes a position row per holder and a vacant row', function () {
 
     $attRecord = $this->createMock(IntergroupMeetingOfficerAttendance::class);
     $attRecord->method('getOfficerId')->willReturn(1);
-    $this->officerAttendance->method('findAll')->willReturn([$attRecord]);
+    $this->officerAttendance->method('findByMeetingLabel')->willReturn([$attRecord]);
 
     /** @var array<array<string>> $rows */
     $rows = ($this->callPrivate)('buildPositionRows', ['March IG']);
@@ -190,7 +190,7 @@ it('includes a group row per gsr and a gsr less row', function () {
     $record->method('getGroupId')->willReturn(10);
     $record->method('isGsrProxy')->willReturn(true);
     $record->method('getGsrProxyName')->willReturn('Anonymous Proxy');
-    $this->groupAttendance->method('findAll')->willReturn([$record]);
+    $this->groupAttendance->method('findByMeetingLabel')->willReturn([$record]);
 
     /** @var array<array<string>> $rows */
     $rows = ($this->callPrivate)('buildGroupRows', ['March IG']);

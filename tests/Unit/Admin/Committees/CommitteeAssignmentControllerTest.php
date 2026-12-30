@@ -30,13 +30,9 @@ class StopAjax extends \RuntimeException
 
 beforeEach(function () {
     $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(
-        static fn (string $key): array => $key === Committee::class
-            ? ['TAXONOMY' => 'intergroup-committee']
-            : ['POST_TYPE' => 'intergroup-member']
-    );
+    $config->method('getConfig')->willReturnMap([[Committee::class, ['TAXONOMY' => 'intergroup-committee']]]);
 
-    $this->controller = new CommitteeAssignmentController($config);
+    $this->controller = new CommitteeAssignmentController($config, $this->postTypes());
 
     Functions\when('check_ajax_referer')->justReturn(true);
 

@@ -127,7 +127,7 @@ All services are registered as lazy singletons in Unity's container and only ins
 
 * **WordPress** 6.0+
 * **PHP** 8.5+
-* **Unity** plugin — installed and activated
+* **Unity** plugin — 2.510.0 or later, with a TSML for Unity that supports it, installed and activated
 * **Scrutiny** plugin — installed and activated (GDPR compliance)
 * **Advanced Custom Fields (ACF)** — used by Unity for data storage
 * **Concordance** (optional) — enables meeting reconciliation against the AAGBDB national listing

@@ -9,8 +9,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 
 use function add_action;
 use function add_submenu_page;
@@ -30,23 +30,23 @@ use function wp_unslash;
  */
 class IntergroupMeetingAttendanceDashboard
 {
-    private IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository;
-    private IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository;
+    private GroupAttendanceFinder $groupAttendance;
+    private OfficerAttendanceFinder $officerAttendance;
 
     private const PAGE_SLUG = 'intergroup-attendance';
 
     /**
      * Constructor
      *
-     * @param IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository Group attendance repository
-     * @param IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository Officer attendance repository
+     * @param GroupAttendanceFinder $groupAttendance Reads the group register
+     * @param OfficerAttendanceFinder $officerAttendance Reads the officer register
      */
     public function __construct(
-        IntergroupMeetingGroupAttendanceRepository $groupAttendanceRepository,
-        IntergroupMeetingOfficerAttendanceRepository $officerAttendanceRepository
+        GroupAttendanceFinder $groupAttendance,
+        OfficerAttendanceFinder $officerAttendance
     ) {
-        $this->groupAttendanceRepository = $groupAttendanceRepository;
-        $this->officerAttendanceRepository = $officerAttendanceRepository;
+        $this->groupAttendance = $groupAttendance;
+        $this->officerAttendance = $officerAttendance;
 
         add_action('admin_menu', [$this, 'registerSubmenuPage']);
         add_action('admin_head', [$this, 'addPageStyles']);
@@ -72,7 +72,7 @@ class IntergroupMeetingAttendanceDashboard
      */
     public function renderPage(): void
     {
-        $labels = AttendanceLabels::newestFirst($this->groupAttendanceRepository, $this->officerAttendanceRepository);
+        $labels = AttendanceLabels::newestFirst($this->groupAttendance, $this->officerAttendance);
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $selectedLabel = isset($_GET['meeting_label']) ? sanitize_text_field(wp_unslash($_GET['meeting_label'])) : '';
@@ -134,7 +134,7 @@ class IntergroupMeetingAttendanceDashboard
      */
     private function renderGroupAttendanceTable(string $meetingLabel): void
     {
-        $records = $this->groupAttendanceRepository->findAll(['meeting_label' => $meetingLabel]);
+        $records = $this->groupAttendance->findByMeetingLabel($meetingLabel);
 
         echo '<h2 class="ig-section-heading">Group Attendance</h2>';
         echo '<div class="ig-attendance-table-wrap">';
@@ -218,7 +218,7 @@ class IntergroupMeetingAttendanceDashboard
      */
     private function renderOfficerAttendanceTable(string $meetingLabel): void
     {
-        $records = $this->officerAttendanceRepository->findAll(['meeting_label' => $meetingLabel]);
+        $records = $this->officerAttendance->findByMeetingLabel($meetingLabel);
 
         echo '<h2 class="ig-section-heading">Officer Attendance</h2>';
         echo '<div class="ig-attendance-table-wrap">';

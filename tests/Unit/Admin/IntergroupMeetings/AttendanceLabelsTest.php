@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Amber\Tests\Unit\Admin\IntergroupMeetings;
 
 use Amber\Admin\IntergroupMeetings\AttendanceLabels;
-use Unity\IntergroupMeetings\Interfaces\AttendanceRepository;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
 
 /*
  * Tests for the list of past meetings the attendance and report screens offer.
@@ -14,9 +14,9 @@ use Unity\IntergroupMeetings\Interfaces\AttendanceRepository;
 covers(AttendanceLabels::class);
 
 /** @param array<int, array{string, int}> $labels */
-function attendanceLabelsRegister(array $labels): AttendanceRepository
+function attendanceLabelsRegister(array $labels): GroupAttendanceFinder
 {
-    $register = test()->createMock(AttendanceRepository::class);
+    $register = test()->createMock(GroupAttendanceFinder::class);
     $register->method('meetingLabels')->willReturn(array_map(
         static fn (array $label): array => ['label' => $label[0], 'meetingId' => $label[1]],
         $labels

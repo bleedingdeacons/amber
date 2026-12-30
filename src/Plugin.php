@@ -15,12 +15,14 @@ use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\IntergroupMeetings\ReportsAdmin;
 use Amber\Admin\Meetings\MeetingAdmin;
 use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberPasswordAdmin;
 use Amber\Admin\Members\MemberAdmin;
+use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
 use Amber\Admin\Positions\PositionAdmin;
@@ -28,18 +30,27 @@ use Amber\Admin\Committees\CommitteeAssignmentController;
 use Amber\Admin\Committees\CommitteeTree;
 use Amber\Admin\Positions\PositionDashboard;
 use Amber\Admin\Positions\PositionNameValidator;
+use Amber\Admin\Positions\PositionSortValues;
 use Amber\Core\AmberServiceProvider;
 use Amber\Core\MenuRegistrar;
+use Amber\Core\PostTypes;
 use Amber\Managers\FrontPageManager;
 use Amber\Managers\IntergroupManager;
 use Amber\Managers\PositionShortcodeRenderer;
+use Amber\Managers\SortValueRefresher;
 use Amber\Services\ShortcodeService;
 use Amber\Shortcodes\TodaysMeetingsShortcode;
 use Psr\Container\ContainerInterface;
 use Unity\Auth\Interfaces\PasswordCredentialRepository;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Container;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFinder;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
+use Unity\Meetings\Interfaces\MeetingFinder;
 use Unity\Members\Interfaces\MemberChangeTracker;
+use Unity\Members\Interfaces\MemberFinder;
+use Unity\Positions\Interfaces\PositionFinder;
 
 use RuntimeException;
 
@@ -85,6 +96,8 @@ class Plugin
             return;
         }
 
+        self::requireFinders($unityContainer);
+
         self::$container = $unityContainer;
 
         (new AmberServiceProvider())->register($unityContainer);
@@ -93,6 +106,10 @@ class Plugin
 
         // Initialize IntergroupManager (hooks and meta updates)
         self::$container->get(IntergroupManager::class);
+
+        // Not only in the admin: the API, cron and WP-CLI save members and
+        // positions too, and the lists have to sort by what they saved.
+        self::$container->get(SortValueRefresher::class);
 
         // Initialize FrontPageManager (hooks and meta updates)
         self::$container->get(FrontPageManager::class);
@@ -115,7 +132,9 @@ class Plugin
 
         // Initialize admin services
         if (is_admin()) {
-            add_action('admin_menu', [MenuRegistrar::class, 'registerMenus']);
+            /** @var PostTypes $postTypes */
+            $postTypes = self::$container->get(PostTypes::class);
+            add_action('admin_menu', fn () => MenuRegistrar::registerMenus($postTypes));
             add_action('admin_menu', [MenuRegistrar::class, 'registerHelpMenu'], 999);
 
             self::$container->get(PositionAdmin::class);
@@ -163,10 +182,37 @@ class Plugin
     }
 
     /**
+     * Stop here, with a notice, on a Unity or tsml-for-unity too old to search
+     * and page through its records.
+     *
+     * Left to run, the first screen to ask for one would take the whole admin
+     * down with it.
+     */
+    private static function requireFinders(Container $unityContainer): void
+    {
+        $finders = [
+            MemberFinder::class,
+            PositionFinder::class,
+            MeetingFinder::class,
+            IntergroupMeetingFinder::class,
+            GroupAttendanceFinder::class,
+            OfficerAttendanceFinder::class,
+        ];
+
+        foreach ($finders as $finder) {
+            if (!$unityContainer->has($finder)) {
+                throw new RuntimeException(
+                    "Nothing on this site provides {$finder}. Please update Unity and TSML for Unity."
+                );
+            }
+        }
+    }
+
+    /**
      * Run one-off metadata migrations when the plugin version changes.
      *
      * Compares the stored version against AMBER_VERSION and, on mismatch,
-     * regenerates all position and member sort-key metadata so that column sorting
+     * regenerates all position, member and intergroup meeting sort-key metadata so that column sorting
      * works correctly without a manual WP-CLI step after deployment.
      */
     public static function maybeRunMigrations(): void
@@ -180,19 +226,24 @@ class Plugin
         }
 
         try {
-            /** @var PositionAdmin $positionAdmin */
-            $positionAdmin = self::getContainer()->get(PositionAdmin::class);
-            $positionCount = $positionAdmin->setupAllPositionsMetadata();
+            /** @var PositionSortValues $positions */
+            $positions = self::getContainer()->get(PositionSortValues::class);
+            $positionCount = $positions->updateAll();
 
-            /** @var MemberAdmin $memberAdmin */
-            $memberAdmin = self::getContainer()->get(MemberAdmin::class);
-            $memberCount = $memberAdmin->setupAllMembersMetadata();
+            /** @var MemberSortValues $members */
+            $members = self::getContainer()->get(MemberSortValues::class);
+            $memberCount = $members->updateAll();
+
+            /** @var IntergroupMeetingSortValues $intergroupMeetings */
+            $intergroupMeetings = self::getContainer()->get(IntergroupMeetingSortValues::class);
+            $intergroupMeetingCount = $intergroupMeetings->updateAll();
 
             self::logInfo('Amber migration complete', [
                 'from'              => $storedVersion ?: '(none)',
                 'to'                => $currentVersion,
                 'positions_updated' => (string) $positionCount,
                 'members_updated'   => (string) $memberCount,
+                'intergroup_meetings_updated' => (string) $intergroupMeetingCount,
             ]);
         } catch (\Throwable $e) {
             self::logError('Amber migration failed', [

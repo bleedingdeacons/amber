@@ -10,7 +10,7 @@ use Unity\Committees\Interfaces\Committee;
 use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberFinder;
 
 /*
  * Tests for the committee tree screen.
@@ -40,20 +40,16 @@ function selectFor(string $html, string $id): string
 
 beforeEach(function () {
     $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(
-        static fn (string $key): array => $key === Committee::class
-            ? ['TAXONOMY' => 'intergroup-committee']
-            : ['POST_TYPE' => 'intergroup-member']
-    );
+    $config->method('getConfig')->willReturnMap([[Committee::class, ['TAXONOMY' => 'intergroup-committee']]]);
 
     $this->committees = $this->createMock(CommitteeRepository::class);
-    $this->members    = $this->createMock(MemberRepository::class);
+    $this->members    = $this->createMock(MemberFinder::class);
 
     // wp-mocks does not carry this one. Registered is the normal case; the
     // unregistered branch overrides it.
     Functions\when('taxonomy_exists')->justReturn(true);
 
-    $this->tree = new CommitteeTree($config, $this->committees, $this->members);
+    $this->tree = new CommitteeTree($config, $this->postTypes(), $this->committees, $this->members);
 
     $this->committee = function (int $id, string $slug, string $name, int $parent = 0): Committee {
         $committee = $this->createMock(Committee::class);
@@ -127,7 +123,7 @@ it('renders a committee with its name and slug', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -151,7 +147,7 @@ it('looks members up without the descendant rollup', function () {
         ->with($this->anything(), false)
         ->willReturn([]);
 
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     ($this->render)();
 });
@@ -163,7 +159,7 @@ it('nests a child committee under its parent', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup, $comms]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -184,7 +180,7 @@ it('makes a member draggable and has it carry the committee it sits in', functio
     $this->committees->method('memberIdsIn')->willReturnCallback(
         static fn (int|string $c, bool $d = true): array => $c === 13 ? [31] : []
     );
-    $this->members->method('findAll')->willReturn([($this->member)(31, 'Bill W')]);
+    $this->members->method('find')->willReturn([($this->member)(31, 'Bill W')]);
 
     $html = ($this->render)();
 
@@ -204,7 +200,7 @@ it('still renders a member with no anonymous name', function () {
     $this->committees->method('roots')->willReturn([$comms]);
     $this->committees->method('findAll')->willReturn([$comms]);
     $this->committees->method('memberIdsIn')->willReturn([31]);
-    $this->members->method('findAll')->willReturn([($this->member)(31, '')]);
+    $this->members->method('find')->willReturn([($this->member)(31, '')]);
 
     $html = ($this->render)();
 
@@ -223,7 +219,7 @@ it('gives every member a keyboard reachable move and copy control', function () 
     $this->committees->method('memberIdsIn')->willReturnCallback(
         static fn (int|string $c, bool $d = true): array => $c === 13 ? [31] : []
     );
-    $this->members->method('findAll')->willReturn([($this->member)(31, 'Bill W')]);
+    $this->members->method('find')->willReturn([($this->member)(31, 'Bill W')]);
 
     $html = ($this->render)();
 
@@ -301,7 +297,7 @@ it('splits the screen into a tree pane and a member pane', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -320,7 +316,7 @@ it('selects the first root and hides the rest', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup, $comms]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -337,7 +333,7 @@ it('shows the full path of a nested committee', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup, $comms]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     expect(($this->render)())->toContain('Intergroup › Comms');
 });
@@ -350,7 +346,7 @@ it('keeps unassigned outside the committee tree', function () {
     $this->committees->method('roots')->willReturn([$intergroup]);
     $this->committees->method('findAll')->willReturn([$intergroup]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -369,7 +365,7 @@ it('does not hang the path walk on a cyclic hierarchy', function () {
     $this->committees->method('roots')->willReturn([$a]);
     $this->committees->method('findAll')->willReturn([$a, $b]);
     $this->committees->method('memberIdsIn')->willReturn([]);
-    $this->members->method('findAll')->willReturn([]);
+    $this->members->method('find')->willReturn([]);
 
     $html = ($this->render)();
 
@@ -382,7 +378,7 @@ it('escapes names', function () {
     $this->committees->method('roots')->willReturn([$comms]);
     $this->committees->method('findAll')->willReturn([$comms]);
     $this->committees->method('memberIdsIn')->willReturn([31]);
-    $this->members->method('findAll')->willReturn(
+    $this->members->method('find')->willReturn(
         [($this->member)(31, '<script>alert(1)</script>')]
     );
 

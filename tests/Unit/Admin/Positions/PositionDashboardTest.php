@@ -7,7 +7,6 @@ namespace Amber\Tests\Unit\Admin\Positions;
 use Amber\Admin\Positions\PositionDashboard;
 use BleedingDeacons\WpMocks\WpState;
 use DateTime;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionRepository;
@@ -28,13 +27,10 @@ use Unity\Positions\Interfaces\PositionViewFactory;
 covers(PositionDashboard::class);
 
 beforeEach(function () {
-    $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturn(['POST_TYPE' => 'intergroup-member']);
-
     $this->viewFactory = $this->createMock(PositionViewFactory::class);
     $this->repository = $this->createMock(PositionRepository::class);
 
-    $this->dashboard = new PositionDashboard($config, $this->viewFactory, $this->repository);
+    $this->dashboard = new PositionDashboard($this->postTypes(), $this->viewFactory, $this->repository);
 
     $this->position = function (int $id = 7): Position {
         $position = $this->createMock(Position::class);

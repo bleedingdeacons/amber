@@ -9,7 +9,7 @@ use Concordance\Api\ApiCache;
 use Concordance\Models\GroupListing;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
-use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Meetings\Interfaces\MeetingFinder;
 
 /*
  * Unit tests for the new MeetingReconciler features:
@@ -56,9 +56,9 @@ function stubListing(array $fields): GroupListing
 }
 
 beforeEach(function () {
-    $meetingRepo = Mockery::mock(MeetingRepository::class);
+    $meetingFinder = Mockery::mock(MeetingFinder::class);
     $apiCache    = Mockery::mock(ApiCache::class);
-    $this->reconciler = new MeetingReconciler($meetingRepo, $apiCache);
+    $this->reconciler = new MeetingReconciler($meetingFinder, $apiCache);
 
     /**
      * Invoke a private method on the reconciler under test.

@@ -16,11 +16,13 @@ use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAttendanceDashboard;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingDashboard;
+use Amber\Admin\IntergroupMeetings\IntergroupMeetingSortValues;
 use Amber\Admin\IntergroupMeetings\ReportsAdmin;
 use Amber\Admin\Meetings\MeetingAdmin;
 use Amber\Admin\Meetings\MeetingDashboard;
 use Amber\Admin\Members\DirectoryDashboard;
 use Amber\Admin\Members\MemberAdmin;
+use Amber\Admin\Members\MemberSortValues;
 use Amber\Admin\Members\MemberPasswordAdmin;
 use Amber\Admin\Members\AnonymousNameValidator;
 use Amber\Admin\Members\PersonalEmailValidator;
@@ -29,11 +31,13 @@ use Amber\Admin\Committees\CommitteeAssignmentController;
 use Amber\Admin\Committees\CommitteeTree;
 use Amber\Admin\Positions\PositionDashboard;
 use Amber\Admin\Positions\PositionNameValidator;
+use Amber\Admin\Positions\PositionSortValues;
 use Amber\Managers\FrontPageManager;
 use Amber\Managers\IntergroupManager;
 use Amber\Managers\MeetingReconciler;
 use Amber\Managers\PositionShortcodeRenderer;
 use Amber\Managers\PostTitleSyncer;
+use Amber\Managers\SortValueRefresher;
 use Amber\Services\ShortcodeService;
 use Amber\Shortcodes\TodaysMeetingsShortcode;
 use Psr\Container\ContainerInterface;
@@ -44,24 +48,25 @@ use Unity\Committees\Interfaces\CommitteeRepository;
 use Unity\Core\Interfaces\Configuration;
 use Unity\Core\Interfaces\Container;
 use Unity\Core\Interfaces\KeyValueStoreInterface;
-use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupViewFactory;
-use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
+use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFactory;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
-use Unity\Meetings\Interfaces\Meeting;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
+use Unity\Meetings\Interfaces\MeetingFinder;
 use Unity\Meetings\Interfaces\MeetingRepository;
-use Unity\Members\Interfaces\Member;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
-use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
+use Unity\Positions\Interfaces\PositionFinder;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionViewFactory;
 
@@ -82,6 +87,8 @@ class AmberServiceProvider
      */
     public function register(Container $container): void
     {
+        $container->register(PostTypes::class, static fn (ContainerInterface $c): PostTypes => PostTypes::from($c));
+
         $this->registerManagers($container);
         $this->registerAdminServices($container);
         $this->registerDashboards($container);
@@ -100,6 +107,7 @@ class AmberServiceProvider
         $container->register(IntergroupManager::class, function (ContainerInterface $c) {
             return new IntergroupManager(
                 $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(PositionViewFactory::class),
                 $c->get(PostTitleSyncer::class)
             );
@@ -131,6 +139,7 @@ class AmberServiceProvider
         $container->register(MemberAdmin::class, function (ContainerInterface $c) {
             return new MemberAdmin(
                 $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(PositionFactory::class),
                 $c->get(MemberRepository::class),
                 $c->get(GroupFactory::class)
@@ -141,18 +150,20 @@ class AmberServiceProvider
         // feature-detected on its repository binding, as the committee
         // screens are, and resolved only when a box is drawn.
         $container->register(ExtendedValuesMetaBox::class, function (ContainerInterface $c) {
+            /** @var PostTypes $postTypes */
+            $postTypes = $c->get(PostTypes::class);
             $repositories = [
-                Member::class => MemberRepository::class,
-                Meeting::class => MeetingRepository::class,
-                Group::class => GroupRepository::class,
-                Position::class => PositionRepository::class,
-                IntergroupMeeting::class => IntergroupMeetingRepository::class,
+                $postTypes->member() => MemberRepository::class,
+                $postTypes->meeting() => MeetingRepository::class,
+                $postTypes->group() => GroupRepository::class,
+                $postTypes->position() => PositionRepository::class,
+                $postTypes->intergroupMeeting() => IntergroupMeetingRepository::class,
             ];
             $lookups = [];
 
-            foreach ($repositories as $model => $repository) {
+            foreach ($repositories as $postType => $repository) {
                 if ($c->has($repository)) {
-                    $lookups[$model] = static function (int $id) use ($c, $repository): ?KeyValueStoreInterface {
+                    $lookups[$postType] = static function (int $id) use ($c, $repository): ?KeyValueStoreInterface {
                         $found = self::resolve($c, $repository)?->findById($id);
 
                         return $found instanceof KeyValueStoreInterface ? $found : null;
@@ -160,7 +171,7 @@ class AmberServiceProvider
                 }
             }
 
-            return new ExtendedValuesMetaBox($c->get(Configuration::class), $lookups);
+            return new ExtendedValuesMetaBox($lookups);
         });
 
         $container->register(CommitteeExtendedValuesField::class, function (ContainerInterface $c) {
@@ -172,7 +183,8 @@ class AmberServiceProvider
 
         $container->register(AnonymousNameValidator::class, function (ContainerInterface $c) {
             return new AnonymousNameValidator(
-                $c->get(Configuration::class)
+                $c->get(Configuration::class),
+                $c->get(PostTypes::class)
             );
         });
 
@@ -184,21 +196,55 @@ class AmberServiceProvider
 
         $container->register(PositionAdmin::class, function (ContainerInterface $c) {
             return new PositionAdmin(
-                $c->get(Configuration::class),
+                $c->get(PostTypes::class),
+                $c->get(PositionViewFactory::class)
+            );
+        });
+
+        $container->register(PositionSortValues::class, function (ContainerInterface $c) {
+            return new PositionSortValues(
                 $c->get(PositionViewFactory::class),
-                $c->get(PositionRepository::class)
+                $c->get(PositionFinder::class)
+            );
+        });
+
+        $container->register(MemberSortValues::class, function (ContainerInterface $c) {
+            return new MemberSortValues(
+                $c->get(PositionFactory::class),
+                $c->get(MemberRepository::class),
+                $c->get(MemberFinder::class),
+                $c->get(GroupFactory::class)
+            );
+        });
+
+        $container->register(IntergroupMeetingSortValues::class, function (ContainerInterface $c) {
+            return new IntergroupMeetingSortValues(
+                $c->get(IntergroupMeetingRepository::class),
+                $c->get(IntergroupMeetingFinder::class)
+            );
+        });
+
+        $container->register(SortValueRefresher::class, function (ContainerInterface $c) {
+            return new SortValueRefresher(
+                $c->get(Configuration::class),
+                $c->get(PostTypes::class),
+                $c->get(MemberFinder::class),
+                $c->get(MemberSortValues::class),
+                $c->get(PositionSortValues::class),
+                $c->get(IntergroupMeetingSortValues::class)
             );
         });
 
         $container->register(PositionNameValidator::class, function (ContainerInterface $c) {
             return new PositionNameValidator(
-                $c->get(Configuration::class)
+                $c->get(PostTypes::class)
             );
         });
 
         $container->register(MeetingAdmin::class, function (ContainerInterface $c) {
             return new MeetingAdmin(
                 $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(GroupRepository::class),
                 $c->get(GroupViewFactory::class),
                 $c->get(MemberRepository::class)
@@ -207,13 +253,14 @@ class AmberServiceProvider
 
         $container->register(IntergroupMeetingAdmin::class, function (ContainerInterface $c) {
             return new IntergroupMeetingAdmin(
-                $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(IntergroupMeetingFactory::class),
                 $c->get(IntergroupMeetingRepository::class),
                 $c->get(IntergroupMeetingGroupAttendanceFactory::class),
                 $c->get(IntergroupMeetingGroupAttendanceRepository::class),
                 $c->get(IntergroupMeetingOfficerAttendanceFactory::class),
                 $c->get(IntergroupMeetingOfficerAttendanceRepository::class),
+                $c->get(OfficerAttendanceFinder::class),
                 $c->get(GroupRepository::class),
                 $c->get(MemberRepository::class),
                 $c->get(PositionFactory::class),
@@ -246,18 +293,22 @@ class AmberServiceProvider
         $container->register(CommitteeTree::class, function (ContainerInterface $c) {
             return new CommitteeTree(
                 $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(CommitteeRepository::class),
-                $c->get(MemberRepository::class)
+                $c->get(MemberFinder::class)
             );
         });
 
         $container->register(CommitteeAssignmentController::class, function (ContainerInterface $c) {
-            return new CommitteeAssignmentController($c->get(Configuration::class));
+            return new CommitteeAssignmentController(
+                $c->get(Configuration::class),
+                $c->get(PostTypes::class)
+            );
         });
 
         $container->register(PositionDashboard::class, function (ContainerInterface $c) {
             return new PositionDashboard(
-                $c->get(Configuration::class),
+                $c->get(PostTypes::class),
                 $c->get(PositionViewFactory::class),
                 $c->get(PositionRepository::class)
             );
@@ -285,7 +336,7 @@ class AmberServiceProvider
             }
 
             return new MeetingDashboard(
-                $c->get(MeetingRepository::class),
+                $c->get(MeetingFinder::class),
                 $c->get(GroupRepository::class),
                 $reconciler
             );
@@ -302,15 +353,15 @@ class AmberServiceProvider
 
         $container->register(IntergroupAttendanceAdmin::class, function (ContainerInterface $c) {
             return new IntergroupMeetingAttendanceDashboard(
-                $c->get(IntergroupMeetingGroupAttendanceRepository::class),
-                $c->get(IntergroupMeetingOfficerAttendanceRepository::class)
+                $c->get(GroupAttendanceFinder::class),
+                $c->get(OfficerAttendanceFinder::class)
             );
         });
 
         $container->register(ReportsAdmin::class, function (ContainerInterface $c) {
             return new ReportsAdmin(
-                $c->get(IntergroupMeetingGroupAttendanceRepository::class),
-                $c->get(IntergroupMeetingOfficerAttendanceRepository::class),
+                $c->get(GroupAttendanceFinder::class),
+                $c->get(OfficerAttendanceFinder::class),
                 $c->get(PositionRepository::class),
                 $c->get(PositionViewFactory::class),
                 $c->get(GroupRepository::class),
@@ -335,7 +386,7 @@ class AmberServiceProvider
     {
         $container->register(MeetingReconciler::class, function (ContainerInterface $c) {
             return new MeetingReconciler(
-                $c->get(MeetingRepository::class),
+                $c->get(MeetingFinder::class),
                 concordance()->get(\Concordance\Api\ApiCache::class)
             );
         });

@@ -6,7 +6,6 @@ namespace Amber\Tests\Unit\Admin\IntergroupMeetings;
 
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use BleedingDeacons\WpMocks\WpState;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Groups\Interfaces\GroupView;
@@ -20,6 +19,7 @@ use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendance;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceFactory;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingRepository;
+use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Meetings\Interfaces\MeetingRepository;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
@@ -59,14 +59,6 @@ function igmPost(int $id, string $type): WP_Post
 }
 
 beforeEach(function () {
-    $config = $this->createMock(Configuration::class);
-    $config->method('getConfig')->willReturnCallback(static fn (string $key): array => match ($key) {
-        IntergroupMeeting::class => ['POST_TYPE' => IGM_TYPE],
-        Group::class                        => ['POST_TYPE' => IGM_GROUP_TYPE],
-        Member::class                      => ['POST_TYPE' => IGM_MEMBER_TYPE],
-        default                                                      => [],
-    });
-
     /** @var array<string, \PHPUnit\Framework\MockObject\MockObject> */
     $this->m = [
         'igmFactory'       => $this->createMock(IntergroupMeetingFactory::class),
@@ -75,6 +67,7 @@ beforeEach(function () {
         'groupAttRepo'     => $this->createMock(IntergroupMeetingGroupAttendanceRepository::class),
         'offAttFactory'    => $this->createMock(IntergroupMeetingOfficerAttendanceFactory::class),
         'offAttRepo'       => $this->createMock(IntergroupMeetingOfficerAttendanceRepository::class),
+        'offAttFinder'     => $this->createMock(OfficerAttendanceFinder::class),
         'groupRepo'        => $this->createMock(GroupRepository::class),
         'memberRepo'       => $this->createMock(MemberRepository::class),
         'positionFactory'  => $this->createMock(PositionFactory::class),
@@ -85,13 +78,14 @@ beforeEach(function () {
     ];
 
     $this->admin = new IntergroupMeetingAdmin(
-        $config,
+        $this->postTypes(),
         $this->m['igmFactory'],
         $this->m['igmRepo'],
         $this->m['groupAttFactory'],
         $this->m['groupAttRepo'],
         $this->m['offAttFactory'],
         $this->m['offAttRepo'],
+        $this->m['offAttFinder'],
         $this->m['groupRepo'],
         $this->m['memberRepo'],
         $this->m['positionFactory'],
@@ -422,10 +416,10 @@ describe('save and attendance sync', function () {
 
         $this->m['igmFactory']->expects($this->never())->method('createFromSource');
 
-        $this->admin->updateIntergroupMeetingMetadataOnSave(42);
+        $this->admin->syncAttendanceOnSave(42);
     });
 
-    it('stamps the sort meta and syncs added and removed attendees on save', function () {
+    it('syncs added and removed attendees on save', function () {
         WpState::$postTypes[1] = IGM_TYPE;
 
         // The meeting now lists group 2 & 3 and officer 11 & 12.
@@ -475,40 +469,7 @@ describe('save and attendance sync', function () {
         $this->m['offAttRepo']->expects($this->once())->method('save');
         $this->m['offAttRepo']->expects($this->once())->method('deleteFor')->with(1, 10);
 
-        $this->admin->updateIntergroupMeetingMetadataOnSave(1);
-
-        // Sort meta stamped.
-        expect(WpState::$postMeta[1]['_intergroup_meeting_date_sortable'])->toBe('2026-03-10')
-            ->and(WpState::$postMeta[1]['_intergroup_meeting_attendee_count'])->toBe(4);
-    });
-
-    it('clears the sort meta for a meeting saved without a date', function () {
-        WpState::$postTypes[1] = IGM_TYPE;
-        WpState::$postMeta[1]['_intergroup_meeting_date_sortable'] = 'stale';
-
-        $meeting = ($this->igm)(1, 'IG', '', [], []);
-        $this->m['igmFactory']->method('createFromSource')->willReturn($meeting);
-        $this->m['groupAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-        $this->m['offAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-
-        $this->admin->updateIntergroupMeetingMetadata(1);
-
-        expect(WpState::$postMeta[1])->not->toHaveKey('_intergroup_meeting_date_sortable');
-    });
-
-    it('walks every meeting when setting up all metadata', function () {
-        $this->m['igmRepo']->method('findAll')->willReturn([
-            ($this->igm)(1, 'A', '2026-01-01'),
-            ($this->igm)(2, 'B', '2026-02-01'),
-        ]);
-        // createFromSource is used inside updateIntergroupMeetingMetadata.
-        $this->m['igmFactory']->method('createFromSource')->willReturnCallback(
-            fn (int $id) => ($this->igm)($id, 'M' . $id, '2026-0' . $id . '-01')
-        );
-        $this->m['groupAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-        $this->m['offAttRepo']->method('findByIntergroupMeeting')->willReturn([]);
-
-        expect($this->admin->setupAllIntergroupMeetingsMetadata())->toBe(2);
+        $this->admin->syncAttendanceOnSave(1);
     });
 });
 
@@ -543,14 +504,14 @@ describe('member name or position change', function () {
 
         // The register: position ID => the meetings it has a row for.
         $this->register = function (array $meetingIdsByPosition): void {
-            $this->m['offAttRepo']->method('findAll')->willReturnCallback(
-                fn (array $args): array => array_map(function (int $meetingId) use ($args) {
+            $this->m['offAttFinder']->method('findByPosition')->willReturnCallback(
+                fn (int $positionId): array => array_map(function (int $meetingId) use ($positionId) {
                     $record = $this->createMock(IntergroupMeetingOfficerAttendance::class);
                     $record->method('getIntergroupMeetingId')->willReturn($meetingId);
-                    $record->method('getOfficerId')->willReturn($args['officer_id']);
+                    $record->method('getOfficerId')->willReturn($positionId);
 
                     return $record;
-                }, $meetingIdsByPosition[$args['officer_id']] ?? [])
+                }, $meetingIdsByPosition[$positionId] ?? [])
             );
             $this->m['offAttRepo']->method('updateByMeetingAndOfficer')->willReturnCallback(
                 function (int $meetingId, int $officerId, string $positionName, string $officerName): int {
@@ -585,7 +546,7 @@ describe('member name or position change', function () {
     });
 
     it('does not touch attendance for an unchanged member', function () {
-        $this->m['offAttRepo']->expects($this->never())->method('findAll');
+        $this->m['offAttFinder']->expects($this->never())->method('findByPosition');
 
         $this->admin->onMemberPositionChanged(
             ($this->member)(5, 'Anonymous Alex', 10),
@@ -719,26 +680,6 @@ it('resolves repeated officer ids once and reuses them from cache', function () 
     $html = $this->capture(fn () => $this->admin->populateCustomColumns('officers_attending', 1));
 
     expect(substr_count($html, 'Treasurer'))->toBe(2);
-});
-
-// ── today's meeting lookup ───────────────────────────────────────
-describe("today's meeting lookup", function () {
-    it('finds the first meeting dated today', function () {
-        $method = new \ReflectionMethod(IntergroupMeetingAdmin::class, 'findTodaysIntergroupMeeting');
-
-        $meeting = ($this->igm)(5, 'Today IG', wp_date('Y-m-d'));
-        $this->m['igmRepo']->method('findAll')->willReturn([$meeting]);
-
-        expect($method->invoke($this->admin))->toBe($meeting);
-    });
-
-    it('finds nothing when no meeting is dated today', function () {
-        $method = new \ReflectionMethod(IntergroupMeetingAdmin::class, 'findTodaysIntergroupMeeting');
-
-        $this->m['igmRepo']->method('findAll')->willReturn([]);
-
-        expect($method->invoke($this->admin))->toBeNull();
-    });
 });
 
 // ── styles ───────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Locations\Interfaces\Location;
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Meetings\Interfaces\MeetingFinder;
 
 /*
  * Tests for the Groups & Meetings dashboard widget.
@@ -32,11 +32,11 @@ use Unity\Meetings\Interfaces\MeetingRepository;
 covers(MeetingDashboard::class);
 
 beforeEach(function () {
-    $this->meetingRepository = $this->createMock(MeetingRepository::class);
+    $this->meetingFinder = $this->createMock(MeetingFinder::class);
     $this->groupRepository   = $this->createMock(GroupRepository::class);
 
     $this->dashboard = function (?MeetingReconciler $reconciler = null): MeetingDashboard {
-        return new MeetingDashboard($this->meetingRepository, $this->groupRepository, $reconciler);
+        return new MeetingDashboard($this->meetingFinder, $this->groupRepository, $reconciler);
     };
 
     $this->contact = function (string $name, string $phone): Contact {
@@ -135,7 +135,7 @@ it('paints a card for every reconciliation verdict', function () {
         ($this->contact)('Jo', '0117 000 0004'), // 4th — trimmed by the 3-contact cap
     ]);
 
-    $this->meetingRepository->method('findAll')->willReturn([
+    $this->meetingFinder->method('find')->willReturn([
         ($this->meeting)(1, ['day' => 2, 'location' => ($this->location)('Church Hall', '1 High St, Bristol'), 'groupId' => 100]),
         ($this->meeting)(2, ['day' => 2, 'time' => '', 'online' => true, 'onlineLink' => 'https://zoom.example', 'groupId' => 100]),
         ($this->meeting)(3, ['day' => 3, 'endTime' => '', 'online' => true, 'onlineLink' => '']),
@@ -179,7 +179,7 @@ it('paints a card for every reconciliation verdict', function () {
 
 // ── graceful paths ───────────────────────────────────────────────
 it('says no meetings found on an empty site', function () {
-    $this->meetingRepository->method('findAll')->willReturn([]);
+    $this->meetingFinder->method('find')->willReturn([]);
 
     expect($this->capture(fn () => ($this->dashboard)()->renderDashboardWidget()))
         ->toContain('No meetings found');
@@ -188,7 +188,7 @@ it('says no meetings found on an empty site', function () {
 it('still renders the cards with dashes without a reconciler', function () {
     // Concordance absent: every national field degrades to an em dash
     // rather than the widget failing.
-    $this->meetingRepository->method('findAll')->willReturn([
+    $this->meetingFinder->method('find')->willReturn([
         ($this->meeting)(1, ['groupId' => null, 'contacts' => []]),
     ]);
 
@@ -203,7 +203,7 @@ it('swallows a reconciler that throws', function () {
     $reconciler = $this->createMock(MeetingReconciler::class);
     $reconciler->method('reconcile')->willThrowException(new \RuntimeException('API down'));
 
-    $this->meetingRepository->method('findAll')->willReturn([($this->meeting)(1)]);
+    $this->meetingFinder->method('find')->willReturn([($this->meeting)(1)]);
 
     $html = $this->capture(fn () => ($this->dashboard)($reconciler)->renderDashboardWidget());
 

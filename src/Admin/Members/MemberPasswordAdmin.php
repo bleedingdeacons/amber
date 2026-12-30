@@ -15,7 +15,7 @@ use Scrutiny\Privacy\PersonalDataPolicy;
 use Unity\Auth\Interfaces\PasswordCredentialRepository;
 use Unity\Auth\PasswordCredential;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 
 use function add_action;
 use function add_query_arg;
@@ -84,7 +84,7 @@ class MemberPasswordAdmin
 
     public function __construct(
         private readonly PasswordCredentialRepository $credentials,
-        private readonly MemberRepository $members,
+        private readonly MemberLookup $members,
         private readonly PersonalDataPolicy $policy,
         private readonly AuditLogger $auditLogger,
     ) {

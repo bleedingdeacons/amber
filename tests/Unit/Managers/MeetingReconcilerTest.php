@@ -11,7 +11,8 @@ use Concordance\Models\GroupListing;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Meetings\Interfaces\MeetingFinder;
+use Unity\Meetings\MeetingQuery;
 
 /*
  * Unit tests for MeetingReconciler
@@ -75,10 +76,10 @@ function reconcilerListing(string $id, string $name, string $day, string $startT
 /**
  * Set up the mocks so reconcile() can run with the given meetings/listings.
  */
-function setupReconcile(MeetingRepository|MockInterface $meetingRepo, array $localMeetings, array $nationalListings): void
+function setupReconcile(MeetingFinder|MockInterface $meetingFinder, array $localMeetings, array $nationalListings): void
 {
-    $meetingRepo->shouldReceive('findAll')
-        ->with(['posts_per_page' => -1])
+    $meetingFinder->shouldReceive('find')
+        ->withArgs(static fn (MeetingQuery $query): bool => $query == new MeetingQuery())
         ->andReturn($localMeetings);
 
     // ApiCache returns raw data; GroupListing::collectionFromResponse parses it.
@@ -90,9 +91,9 @@ function setupReconcile(MeetingRepository|MockInterface $meetingRepo, array $loc
 }
 
 beforeEach(function () {
-    $this->meetingRepo = Mockery::mock(MeetingRepository::class);
+    $this->meetingFinder = Mockery::mock(MeetingFinder::class);
     $this->apiCache = Mockery::mock(ApiCache::class);
-    $this->reconciler = new MeetingReconciler($this->meetingRepo, $this->apiCache);
+    $this->reconciler = new MeetingReconciler($this->meetingFinder, $this->apiCache);
 
     // ── Helper ─────────────────────────────────────────────────────────
     $this->nameSimilarity = function (string $a, string $b): float {
@@ -107,7 +108,7 @@ beforeEach(function () {
 it('finds a confident match on day, time and name', function () {
     $local = [reconcilerMeeting(1, 'Serenity Group', 1, '19:00', '20:00')];
 
-    $this->meetingRepo->shouldReceive('findAll')->andReturn($local);
+    $this->meetingFinder->shouldReceive('find')->andReturn($local);
 
     // We need to test the private nameSimilarity and matching logic.
     // Use reflection to test the core matching algorithm directly.
@@ -194,7 +195,7 @@ it('maps a tsml integer to a day string when normalising the day', function () {
 
 // ── Summary structure ──────────────────────────────────────────────
 it('returns the correct summary structure with no data', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([]);
+    $this->meetingFinder->shouldReceive('find')->andReturn([]);
 
     // An empty API response passes through GroupListing::collectionFromResponse
     // as an empty collection, so no partial mock is needed to get an empty
@@ -224,7 +225,7 @@ it('gives the reconcile result every list accessor', function () {
     // an empty API response yields no national groups, and this exercises
     // the real fetchNationalGroups() instead of replacing it.
     $this->apiCache->shouldReceive('getGroups')->andReturn([]);
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([]);
+    $this->meetingFinder->shouldReceive('find')->andReturn([]);
 
     $result = $this->reconciler->reconcile();
 
@@ -242,7 +243,7 @@ it('reports local only when there is no national data', function () {
         reconcilerMeeting(2, 'Friday Night', 5, '20:00', '21:00', true),
     ];
 
-    $this->meetingRepo->shouldReceive('findAll')->andReturn($local);
+    $this->meetingFinder->shouldReceive('find')->andReturn($local);
     $this->apiCache->shouldReceive('getGroups')->andReturn([]);
 
     $result = $this->reconciler->reconcile();
@@ -259,7 +260,7 @@ it('reports local only when there is no national data', function () {
 
 // ── API error propagation ──────────────────────────────────────────
 it('throws on an api error', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([]);
+    $this->meetingFinder->shouldReceive('find')->andReturn([]);
 
     $wpError = Mockery::mock('WP_Error');
     $wpError->shouldReceive('get_error_message')->andReturn('API timeout');
@@ -288,7 +289,7 @@ it('throws on an api error', function () {
 // green suite, while any real reconcile that found a match died with
 // "Call to undefined method".
 it('builds a row from the national listing for a confident match', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([
+    $this->meetingFinder->shouldReceive('find')->andReturn([
         reconcilerMeeting(1, 'Serenity Group', 1, '19:00', '20:00'),
     ]);
 
@@ -321,7 +322,7 @@ it('builds a row from the national listing for a confident match', function () {
 // A listing whose national status is not "open" is reported separately
 // rather than as a live match — which also reads the status field.
 it('does not report a match closed nationally as a live match', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([
+    $this->meetingFinder->shouldReceive('find')->andReturn([
         reconcilerMeeting(1, 'Serenity Group', 1, '19:00', '20:00'),
     ]);
 
@@ -347,7 +348,7 @@ it('does not report a match closed nationally as a live match', function () {
 // unrelated is reported as a "possible" — the day/time-only fallback that
 // builds its own result row from the national listing.
 it('treats a day and time coincidence with a different name as a possible match', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([
+    $this->meetingFinder->shouldReceive('find')->andReturn([
         reconcilerMeeting(1, 'Serenity Group', 1, '19:00', '20:00'),
     ]);
 
@@ -379,7 +380,7 @@ it('treats a day and time coincidence with a different name as a possible match'
 // An open national listing that matches nothing locally is surfaced as a
 // national-only discrepancy so it can be added to the local list.
 it('reports an unmatched open national listing as national only', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([]);
+    $this->meetingFinder->shouldReceive('find')->andReturn([]);
 
     $this->apiCache->shouldReceive('getGroups')->andReturn([
         [
@@ -405,7 +406,7 @@ it('reports an unmatched open national listing as national only', function () {
 // A closed national listing that matches nothing locally is deliberately
 // left out of the national-only report — it is neither actionable nor live.
 it('does not report an unmatched closed national listing', function () {
-    $this->meetingRepo->shouldReceive('findAll')->andReturn([]);
+    $this->meetingFinder->shouldReceive('find')->andReturn([]);
 
     $this->apiCache->shouldReceive('getGroups')->andReturn([
         [

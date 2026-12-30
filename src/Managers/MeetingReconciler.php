@@ -13,14 +13,15 @@ use Amber\Models\ReconciliationResult;
 use Concordance\Api\ApiCache;
 use Concordance\Models\GroupListing;
 use Unity\Meetings\Interfaces\Meeting;
-use Unity\Meetings\Interfaces\MeetingRepository;
+use Unity\Meetings\Interfaces\MeetingFinder;
+use Unity\Meetings\MeetingQuery;
 
 use function is_wp_error;
 
 /**
  * Class MeetingReconciler
  *
- * Reconciles local Unity meetings (from MeetingRepository) against the
+ * Reconciles local Unity meetings (from MeetingFinder) against the
  * national AAGBDB group listings fetched via the Concordance ApiCache.
  *
  * Matching strategy:
@@ -85,12 +86,12 @@ class MeetingReconciler
         6 => 'saturday',
     ];
 
-    private MeetingRepository $meetingRepository;
+    private MeetingFinder $meetingFinder;
     private ApiCache $apiCache;
 
-    public function __construct(MeetingRepository $meetingRepository, ApiCache $apiCache)
+    public function __construct(MeetingFinder $meetingFinder, ApiCache $apiCache)
     {
-        $this->meetingRepository = $meetingRepository;
+        $this->meetingFinder = $meetingFinder;
         $this->apiCache          = $apiCache;
     }
 
@@ -320,15 +321,13 @@ class MeetingReconciler
     // ── Private helpers ─────────────────────────────────────────────────
 
     /**
-     * Fetch all local meetings from the Unity MeetingRepository.
+     * Fetch all local meetings from the Unity MeetingFinder.
      *
      * @return Meeting[]
      */
     private function fetchLocalMeetings(): array
     {
-        return $this->meetingRepository->findAll([
-            'posts_per_page' => -1,
-        ]);
+        return $this->meetingFinder->find(new MeetingQuery());
     }
 
     /**

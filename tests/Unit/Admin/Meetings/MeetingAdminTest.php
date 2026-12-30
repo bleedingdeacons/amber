@@ -36,9 +36,7 @@ const MEETING_GROUP_TYPE = 'tsml_group';
 beforeEach(function () {
     $config = $this->createMock(Configuration::class);
     $config->method('getConfig')->willReturn([
-        'POST_TYPE'       => MEETING_TYPE,
-        'GROUP_META_KEY'  => MEETING_GROUP_META,
-        'GROUP_POST_TYPE' => MEETING_GROUP_TYPE,
+        'GROUP_META_KEY' => MEETING_GROUP_META,
     ]);
 
     $this->groupRepository  = $this->createMock(GroupRepository::class);
@@ -47,6 +45,7 @@ beforeEach(function () {
 
     $this->admin = new MeetingAdmin(
         $config,
+        $this->postTypes(),
         $this->groupRepository,
         $this->groupViewFactory,
         $this->memberRepository
@@ -224,33 +223,52 @@ describe('gsrs column', function () {
 
 // ── sorting ──────────────────────────────────────────────────────
 describe('sorting', function () {
-    it('rewrites the query to a meta sort when sorting by group', function () {
+    it('sorts by the name of the group, not its ID', function () {
+        $orderby = $this->admin->sortByGroupName('wp_posts.post_date DESC', ($this->meetingScreenQuery)('group'));
+
+        expect($orderby)->toContain('SELECT sort_group.post_title')
+            ->toContain("sort_group.post_type = '" . MEETING_GROUP_TYPE . "'")
+            ->toContain("sort_meta.meta_key = '" . MEETING_GROUP_META . "'")
+            ->not->toContain('post_date');
+    });
+
+    it('sorts the way the column heading asks', function (string $order, string $expected) {
         $query = ($this->meetingScreenQuery)('group');
+        $query->set('order', $order);
 
-        $this->admin->handleCustomSorting($query);
+        $orderby = $this->admin->sortByGroupName('', $query);
 
-        expect($query->get('orderby'))->toBe('meta_value_num')
-            ->and($query->get('meta_query'))->not->toBeEmpty();
+        // Only the name turns round. Within a group, titles stay A to Z.
+        expect($orderby)->toContain("'zzz_none') {$expected},")
+            ->toEndWith('wp_posts.post_title ASC, wp_posts.ID ASC');
+    })->with([
+        ['ASC', 'ASC'],
+        ['asc', 'ASC'],
+        ['DESC', 'DESC'],
+        'as WordPress does when not told' => ['', 'DESC'],
+        'anything else'                   => ['ASC; DROP TABLE wp_posts', 'DESC'],
+    ]);
+
+    it('leaves other sorting alone', function () {
+        expect($this->admin->sortByGroupName('AS IT WAS', ($this->meetingScreenQuery)('day')))->toBe('AS IT WAS');
     });
 
     it('leaves sorting alone for a secondary query', function () {
-        $this->setScreen('edit-' . MEETING_TYPE, 'edit', MEETING_TYPE);
-        $query = new WP_Query(['orderby' => 'group']);
+        $query = ($this->meetingScreenQuery)('group');
         $query->isMainQuery = false;   // e.g. a widget query on the same screen
 
-        $this->admin->handleCustomSorting($query);
-
-        expect($query->get('orderby'))->toBe('group');
+        expect($this->admin->sortByGroupName('AS IT WAS', $query))->toBe('AS IT WAS');
     });
 
     it('leaves sorting alone off the meeting screen', function () {
+        $query = ($this->meetingScreenQuery)('group');
         $this->setScreen('edit-page', 'edit', 'page');
-        $query = new WP_Query(['orderby' => 'group']);
-        $query->isMainQuery = true;
 
-        $this->admin->handleCustomSorting($query);
+        expect($this->admin->sortByGroupName('AS IT WAS', $query))->toBe('AS IT WAS');
+    });
 
-        expect($query->get('orderby'))->toBe('group');
+    it('is hooked where WordPress builds the order', function () {
+        $this->assertHookAdded('posts_orderby');
     });
 });
 
@@ -286,52 +304,15 @@ describe('search rewrite', function () {
     });
 });
 
-// ── missing GROUP_POST_TYPE ──────────────────────────────────────
-//
-// The provider publishes this key; it once did not. A missing key is not
-// an error PHP stops for -- it lands in the join as post_type = '', which
-// matches no row, so group-name search returns nothing and still looks
-// like it worked. These pin the fallback that keeps it working and the
-// warning that makes it visible.
-describe('missing GROUP_POST_TYPE', function () {
-    beforeEach(function () {
-        /** Builds an admin whose meeting config omits GROUP_POST_TYPE. */
-        $this->adminWithoutGroupPostType = function (): MeetingAdmin {
-            $config = $this->createMock(Configuration::class);
-            $config->method('getConfig')->willReturn([
-                'POST_TYPE'      => MEETING_TYPE,
-                'GROUP_META_KEY' => MEETING_GROUP_META,
-            ]);
+it('joins on groups under the alias the where names', function () {
+    // The two have to agree: searchWhere() names group_post unconditionally,
+    // so searchJoin() must always supply it or the SQL is invalid.
+    $query = ($this->meetingScreenQuery)('', true, 'treasurer');
 
-            return new MeetingAdmin(
-                $config,
-                $this->groupRepository,
-                $this->groupViewFactory,
-                $this->memberRepository
-            );
-        };
-    });
+    $join  = $this->admin->searchJoin('', $query);
+    $where = $this->admin->searchWhere("(wp_posts.post_title LIKE '%treasurer%')", $query);
 
-    it('falls back rather than joining on nothing', function () {
-        $admin = ($this->adminWithoutGroupPostType)();
-        $query = ($this->meetingScreenQuery)('', true, 'treasurer');
-
-        $join = $admin->searchJoin('', $query);
-
-        expect($join)->toContain("group_post.post_type = '" . MEETING_GROUP_TYPE . "'")
-            ->not->toContain("group_post.post_type = ''");
-    });
-
-    it('still references the alias the join provides in the where', function () {
-        // The two have to agree: searchWhere() names group_post unconditionally,
-        // so searchJoin() must always supply it or the SQL is invalid.
-        $admin = ($this->adminWithoutGroupPostType)();
-        $query = ($this->meetingScreenQuery)('', true, 'treasurer');
-
-        $join  = $admin->searchJoin('', $query);
-        $where = $admin->searchWhere("(wp_posts.post_title LIKE '%treasurer%')", $query);
-
-        expect($join)->toContain('AS group_post')
-            ->and($where)->toContain('group_post.post_title LIKE');
-    });
+    expect($join)->toContain("AS group_post")
+        ->toContain("group_post.post_type = '" . MEETING_GROUP_TYPE . "'")
+        ->and($where)->toContain('group_post.post_title LIKE');
 });

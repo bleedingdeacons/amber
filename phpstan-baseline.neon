@@ -61,26 +61,8 @@ parameters:
 			path: src/Admin/Members/DirectoryDashboard.php
 
 		-
-			message: '#^Used constant DOING_AUTOSAVE not found\.$#'
-			identifier: constant.notFound
-			count: 1
-			path: src/Admin/Members/MemberAdmin.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between int\<4, max\> and 1 will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
-			count: 1
-			path: src/Admin/Positions/PositionAdmin.php
-
-		-
-			message: '#^Used constant DOING_AUTOSAVE not found\.$#'
-			identifier: constant.notFound
-			count: 1
-			path: src/Admin/Positions/PositionAdmin.php
-
-		-
-			message: '#^Used function get_field not found\.$#'
-			identifier: function.notFound
 			count: 1
 			path: src/Admin/Positions/PositionAdmin.php
 

@@ -11,6 +11,7 @@ if (!defined('ABSPATH')) {
 
 use Amber\Common\AmberConfiguration;
 use Amber\Common\Functions;
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeeting;
 use Unity\Members\Interfaces\Member;
@@ -43,6 +44,7 @@ class IntergroupManager
 
     public function __construct(
         Configuration $configuration,
+        private readonly PostTypes $postTypes,
         PositionViewFactory $positionViewFactory,
         PostTitleSyncer $titleSyncer
     ) {
@@ -111,7 +113,7 @@ class IntergroupManager
     public function updatePositionMeta(): void
     {
         try {
-            if (get_post_type() !== $this->position_config['POST_TYPE']) {
+            if (get_post_type() !== $this->postTypes->position()) {
                 return;
             }
 

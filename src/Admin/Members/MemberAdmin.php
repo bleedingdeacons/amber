@@ -9,10 +9,10 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Amber\Core\PostTypes;
 use Unity\Core\Interfaces\Configuration;
-use Unity\Groups\Interfaces\Group;
 use Unity\Members\Interfaces\Member;
-use Unity\Members\Interfaces\MemberRepository;
+use Unity\Members\Interfaces\MemberLookup;
 use Unity\Members\ResponderCertification;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionFactory;
@@ -20,12 +20,10 @@ use Unity\Groups\Interfaces\GroupFactory;
 
 use Scribe\HasLogger;
 
-use WP_Post;
 use WP_Query;
 
 use function add_action;
 use function add_filter;
-use function delete_post_meta;
 use function esc_attr;
 use function esc_html;
 use function esc_url;
@@ -33,10 +31,7 @@ use function get_current_screen;
 use function get_edit_post_link;
 use function is_admin;
 use function sanitize_text_field;
-use function update_post_meta;
 use function wp_unslash;
-use function wp_doing_ajax;
-use const DOING_AUTOSAVE;
 
 /**
  * Member Admin Table Class
@@ -53,26 +48,23 @@ class MemberAdmin
         return 'amber';
     }
     private PositionFactory $positionFactory;
-    private MemberRepository $memberRepository;
+    private MemberLookup $memberRepository;
     private GroupFactory $groupFactory;
     /** @var array<string, mixed> */
     private readonly array $member_config;
-    /** @var array<string, mixed> */
-    private readonly array $position_config;
-    /** @var array<string, mixed> */
-    private readonly array $group_config;
 
     /**
      * Initialize the admin table customizations
      *
      * @param PositionFactory $positionFactory
-     * @param MemberRepository $memberRepository
+     * @param MemberLookup $memberRepository
      * @param GroupFactory $groupFactory
      */
     public function __construct(
         Configuration $configuration,
+        private readonly PostTypes $postTypes,
         PositionFactory $positionFactory,
-        MemberRepository $memberRepository,
+        MemberLookup $memberRepository,
         GroupFactory $groupFactory
     ) {
         $this->positionFactory = $positionFactory;
@@ -80,12 +72,10 @@ class MemberAdmin
         $this->groupFactory = $groupFactory;
 
         $this->member_config = $configuration->getConfig(Member::class) ?? [];
-        $this->position_config = $configuration->getConfig(Position::class) ?? [];
-        $this->group_config = $configuration->getConfig(Group::class) ?? [];
 
-        add_filter('manage_' . $this->member_config['POST_TYPE'] . '_posts_columns', [$this, 'addCustomColumns']);
-        add_action('manage_' . $this->member_config['POST_TYPE'] . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
-        add_filter('manage_edit-' . $this->member_config['POST_TYPE'] . '_sortable_columns', [$this, 'makeSortableColumns']);
+        add_filter('manage_' . $this->postTypes->member() . '_posts_columns', [$this, 'addCustomColumns']);
+        add_action('manage_' . $this->postTypes->member() . '_posts_custom_column', [$this, 'populateCustomColumns'], 10, 2);
+        add_filter('manage_edit-' . $this->postTypes->member() . '_sortable_columns', [$this, 'makeSortableColumns']);
         add_action('pre_get_posts', [$this, 'handleCustomSorting']);
 
         // Extend search to include position name and home group name
@@ -94,9 +84,6 @@ class MemberAdmin
         // Add GSR filter dropdown
         add_action('restrict_manage_posts', [$this, 'addGsrFilterDropdown']);
         add_action('pre_get_posts', [$this, 'filterByGsrStatus']);
-
-        // Update sort metadata on save
-        add_action('save_post_' . $this->member_config['POST_TYPE'], [$this, 'updateMemberMetadataOnSave'], 10, 3);
     }
 
     /**
@@ -276,7 +263,7 @@ class MemberAdmin
      */
     public function handleCustomSorting(WP_Query $query): void
     {
-        if (!is_admin() || !$query->is_main_query() || $query->get('post_type') !== $this->member_config['POST_TYPE']) {
+        if (!is_admin() || !$query->is_main_query() || $query->get('post_type') !== $this->postTypes->member()) {
             return;
         }
 
@@ -322,7 +309,7 @@ class MemberAdmin
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->member_config['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->member()) {
             return;
         }
 
@@ -351,12 +338,12 @@ class MemberAdmin
              WHERE p.post_type = %s
                AND p.post_status = 'publish'
                AND pm.meta_value LIKE %s",
-            $this->position_config['POST_TYPE'],
+            $this->postTypes->position(),
             $like
         ));
 
         self::logDebug('Matching positions', [
-            'POST_TYPE' => $this->position_config['POST_TYPE'],
+            'POST_TYPE' => $this->postTypes->position(),
             'positionIds' => $positionIds,
         ]);
 
@@ -366,12 +353,12 @@ class MemberAdmin
              WHERE post_type = %s
                AND post_status = 'publish'
                AND post_title LIKE %s",
-            $this->group_config['POST_TYPE'],
+            $this->postTypes->group(),
             $like
         ));
 
         self::logDebug('Matching groups', [
-            'POST_TYPE' => $this->group_config['POST_TYPE'],
+            'POST_TYPE' => $this->postTypes->group(),
             'groupIds' => $groupIds,
         ]);
 
@@ -442,7 +429,7 @@ class MemberAdmin
              WHERE post_type = %s
                AND post_status IN ('publish', 'draft', 'pending', 'private')
                AND post_title LIKE %s",
-            $this->member_config['POST_TYPE'],
+            $this->postTypes->member(),
             $like
         ));
 
@@ -471,7 +458,7 @@ class MemberAdmin
      */
     public function addGsrFilterDropdown(string $postType): void
     {
-        if ($postType !== $this->member_config['POST_TYPE']) {
+        if ($postType !== $this->postTypes->member()) {
             return;
         }
 
@@ -496,7 +483,7 @@ class MemberAdmin
         }
 
         $screen = get_current_screen();
-        if (!$screen || $screen->post_type !== $this->member_config['POST_TYPE']) {
+        if (!$screen || $screen->post_type !== $this->postTypes->member()) {
             return;
         }
 
@@ -530,137 +517,5 @@ class MemberAdmin
         }
 
         $query->set('meta_query', $metaQuery);
-    }
-
-    /**
-     * Set up metadata for all members
-     *
-     * @return int Number of members updated
-     */
-    public function setupAllMembersMetadata(): int
-    {
-        $members = $this->memberRepository->findAll();
-        $count = 0;
-
-        foreach ($members as $member) {
-            $this->updateMemberMetadata($member->getId());
-            $count++;
-        }
-
-        return $count;
-    }
-
-    /**
-     * Update member metadata when a member is saved
-     *
-     * @param int $postId The member post ID
-     * @param WP_Post $post The member post object
-     * @param bool $update Whether this is an update or a new post
-     */
-    public function updateMemberMetadataOnSave(int $postId, WP_Post $post, bool $update): void
-    {
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return;
-        }
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        $this->updateMemberMetadata($postId);
-    }
-
-    /**
-     * Update all sort metadata for a member
-     *
-     * @param int $memberId The member post ID
-     */
-    public function updateMemberMetadata(int $memberId): void
-    {
-        $member = $this->memberRepository->findById($memberId);
-        if (!$member) {
-            return;
-        }
-
-        // Clear all computed sort keys first to prevent duplicate meta rows
-        delete_post_meta($memberId, '_member_gsr_sort');
-        delete_post_meta($memberId, '_member_position_sort_name');
-        delete_post_meta($memberId, '_member_rotation_date_sort');
-        delete_post_meta($memberId, '_member_homegroup_sort_name');
-
-        $this->updateGsrSortMetadata($memberId, $member);
-        $this->updatePositionSortMetadata($memberId, $member);
-        $this->updateRotationDateSortMetadata($memberId, $member);
-        $this->updateHomegroupSortMetadata($memberId, $member);
-    }
-
-    /**
-     * Update GSR sort metadata
-     *
-     * @param int $memberId The member post ID
-     * @param Member $member The member object
-     */
-    private function updateGsrSortMetadata(int $memberId, Member $member): void
-    {
-        $isGsr = $member->isGsr() ? 1 : 0;
-        update_post_meta($memberId, '_member_gsr_sort', $isGsr);
-    }
-
-    /**
-     * Update service position sort metadata
-     *
-     * @param int $memberId The member post ID
-     * @param Member $member The member object
-     */
-    private function updatePositionSortMetadata(int $memberId, Member $member): void
-    {
-        $positionId = $member->getIntergroupPosition();
-        $position = $this->positionFactory->createFromSource($positionId);
-
-        if ($position) {
-            update_post_meta($memberId, '_member_position_sort_name', strtolower($position->getLongName()));
-        } else {
-            update_post_meta($memberId, '_member_position_sort_name', 'zzz_none');
-        }
-    }
-
-    /**
-     * Update rotation date sort metadata
-     *
-     * @param int $memberId The member post ID
-     * @param Member $member The member object
-     */
-    private function updateRotationDateSortMetadata(int $memberId, Member $member): void
-    {
-        $rotation = $member->getIntergroupPositionRotation();
-
-        if (!empty($rotation)) {
-            // Parse d/m/Y format to Y-m-d for proper sorting
-            $date = \DateTime::createFromFormat('d/m/Y', $rotation);
-            if ($date) {
-                update_post_meta($memberId, '_member_rotation_date_sort', $date->format('Y-m-d'));
-            } else {
-                update_post_meta($memberId, '_member_rotation_date_sort', $rotation);
-            }
-        } else {
-            update_post_meta($memberId, '_member_rotation_date_sort', 'zzz_none');
-        }
-    }
-
-    /**
-     * Update homegroup sort metadata
-     *
-     * @param int $memberId The member post ID
-     * @param Member $member The member object
-     */
-    private function updateHomegroupSortMetadata(int $memberId, Member $member): void
-    {
-        $homegroupId = $member->getHomeGroup();
-        $homegroup = $this->groupFactory->createFromSource($homegroupId);
-
-        if ($homegroup) {
-            update_post_meta($memberId, '_member_homegroup_sort_name', strtolower($homegroup->getTitle()));
-        } else {
-            update_post_meta($memberId, '_member_homegroup_sort_name', 'zzz_none');
-        }
     }
 }

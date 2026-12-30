@@ -9,9 +9,9 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Amber\Core\PostTypes;
 use Unity\Committees\Interfaces\Committee;
 use Unity\Core\Interfaces\Configuration;
-use Unity\Members\Interfaces\Member;
 
 use function add_action;
 use function check_ajax_referer;
@@ -48,13 +48,9 @@ class CommitteeAssignmentController
     /** @var array<string, mixed> */
     private readonly array $committeeConfig;
 
-    /** @var array<string, mixed> */
-    private readonly array $memberConfig;
-
-    public function __construct(Configuration $configuration)
+    public function __construct(Configuration $configuration, private readonly PostTypes $postTypes)
     {
         $this->committeeConfig = $configuration->getConfig(Committee::class) ?? [];
-        $this->memberConfig    = $configuration->getConfig(Member::class) ?? [];
 
         add_action('wp_ajax_' . self::ACTION, [$this, 'handle']);
     }
@@ -77,9 +73,9 @@ class CommitteeAssignmentController
         }
 
         $taxonomy = (string) ($this->committeeConfig['TAXONOMY'] ?? '');
-        $postType = (string) ($this->memberConfig['POST_TYPE'] ?? '');
+        $postType = $this->postTypes->member();
 
-        if ($taxonomy === '' || $postType === '') {
+        if ($taxonomy === '') {
             wp_send_json_error(['message' => 'Committee support is not configured on this site.'], 500);
         }
 
