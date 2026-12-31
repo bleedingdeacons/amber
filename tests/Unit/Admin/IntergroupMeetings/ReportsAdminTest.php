@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Amber\Tests\Unit\Admin\IntergroupMeetings;
 
+use Amber\Admin\IntergroupMeetings\AttendanceHistoryReader;
+use Amber\Admin\IntergroupMeetings\AttendanceHistoryReport;
 use Amber\Admin\IntergroupMeetings\ReportsAdmin;
 use BleedingDeacons\WpMocks\Exceptions\WpDieException;
 use DateTime;
@@ -14,13 +16,18 @@ use Unity\Groups\Interfaces\GroupView;
 use Unity\Groups\Interfaces\GroupViewFactory;
 use Unity\IntergroupMeetings\Interfaces\GroupAttendanceFinder;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendance;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingGroupAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendance;
+use Unity\IntergroupMeetings\Interfaces\IntergroupMeetingOfficerAttendanceRepository;
 use Unity\IntergroupMeetings\Interfaces\OfficerAttendanceFinder;
 use Unity\Members\Interfaces\Member;
 use Unity\Positions\Interfaces\Position;
 use Unity\Positions\Interfaces\PositionRepository;
 use Unity\Positions\Interfaces\PositionView;
 use Unity\Positions\Interfaces\PositionViewFactory;
+use Unity\Testing\Doubles\InMemoryGroupRepository;
+use Unity\Testing\Doubles\InMemoryIntergroupMeetingFinder;
+use Unity\Testing\Doubles\InMemoryPositionRepository;
 
 /*
  * Tests for the CSV reports admin page.
@@ -53,7 +60,14 @@ beforeEach(function () {
         $this->positionRepository,
         $this->positionViewFactory,
         $this->groupRepository,
-        $this->groupViewFactory
+        $this->groupViewFactory,
+        new AttendanceHistoryReport(new AttendanceHistoryReader(
+            new InMemoryIntergroupMeetingFinder(),
+            $this->createStub(IntergroupMeetingGroupAttendanceRepository::class),
+            $this->createStub(IntergroupMeetingOfficerAttendanceRepository::class),
+            new InMemoryGroupRepository(),
+            new InMemoryPositionRepository()
+        ))
     );
 
     /** @return mixed */
@@ -106,6 +120,22 @@ it('offers both downloads for the selected meeting', function () {
 it('reports when there are no meetings', function () {
 
     expect($this->capture(fn () => $this->reports->renderPage()))->toContain('No attendance records found');
+});
+
+it('has the attendance history on a tab of its own', function () {
+    $meeting = $this->capture(fn () => $this->reports->renderPage());
+
+    $_GET['tab'] = 'attendance-history';
+    $history = $this->capture(fn () => $this->reports->renderPage());
+
+    expect($meeting)->toContain('page=intergroup-reports&#038;tab=attendance-history')
+        ->toContain('nav-tab-active" aria-current="page">One meeting<')
+        ->not->toContain('ah-report');
+    expect($history)->toContain('nav-tab-active" aria-current="page">Attendance history<')
+        ->toContain('ah-report')
+        // Changing the dates has to come back to the same tab.
+        ->toContain('name="tab" value="attendance-history"')
+        ->not->toContain('No attendance records found');
 });
 
 // ── download guards ──────────────────────────────────────────────

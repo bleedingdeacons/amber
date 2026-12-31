@@ -46,6 +46,7 @@ Amber provides the WordPress admin interface layer for the [Unity](https://githu
 - **Post title syncing** — automatically keeps post titles in sync with designated ACF field values for members and positions, with re-entrancy guards to prevent infinite loops.
 - **Meeting reconciliation** — when the Concordance plugin is active, Amber cross-references local Unity meetings against the national AAGBDB group listing and displays match/mismatch badges on the meeting dashboard.
 - **Intergroup meeting management** — full admin interface for creating intergroup meetings and recording group attendance (GSR/proxy) and officer attendance (position-linked).
+- **Attendance history report** — under *Intergroup → Reports*, every group and service position against the intergroup meetings of any period, to copy as a table or a picture, print, or save as a PDF.
 - **Scrutiny integration** — requires the Scrutiny plugin, ensuring all personal-data access is audit-logged and GDPR-compliant.
 
 ---
@@ -98,6 +99,7 @@ Three widgets appear on the WordPress admin dashboard:
 - **Position Directory** — lists all positions with current holders, sobriety dates, term dates, and rotation status.
 - **Meeting Listings** — meetings sorted by day and start time. When Concordance is active, each card shows a reconciliation badge indicating whether the meeting was found in the national listing.
 - **Intergroup Meeting Attendance** — select a meeting from a dropdown to see group attendance (with GSR and proxy info) and officer attendance tables.
+- **Reports** — CSV downloads for one meeting, and the attendance history of every group and position over a chosen period.
 
 ### Shortcodes
 

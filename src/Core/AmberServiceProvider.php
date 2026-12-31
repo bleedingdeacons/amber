@@ -12,6 +12,8 @@ if (!defined('ABSPATH')) {
 use Amber\Admin\DeveloperDashboard;
 use Amber\Admin\ExtendedValues\CommitteeExtendedValuesField;
 use Amber\Admin\ExtendedValues\ExtendedValuesMetaBox;
+use Amber\Admin\IntergroupMeetings\AttendanceHistoryReader;
+use Amber\Admin\IntergroupMeetings\AttendanceHistoryReport;
 use Amber\Admin\IntergroupMeetings\IntergroupAttendanceAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAdmin;
 use Amber\Admin\IntergroupMeetings\IntergroupMeetingAttendanceDashboard;
@@ -365,7 +367,14 @@ class AmberServiceProvider
                 $c->get(PositionRepository::class),
                 $c->get(PositionViewFactory::class),
                 $c->get(GroupRepository::class),
-                $c->get(GroupViewFactory::class)
+                $c->get(GroupViewFactory::class),
+                new AttendanceHistoryReport(new AttendanceHistoryReader(
+                    $c->get(IntergroupMeetingFinder::class),
+                    $c->get(IntergroupMeetingGroupAttendanceRepository::class),
+                    $c->get(IntergroupMeetingOfficerAttendanceRepository::class),
+                    $c->get(GroupRepository::class),
+                    $c->get(PositionRepository::class)
+                ))
             );
         });
 
