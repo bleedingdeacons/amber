@@ -39,6 +39,8 @@ use function wp_unslash;
  *     whether the position was marked as attending.
  *   - group.csv    — every group with its GSR's details and whether the
  *     group (and any proxy) was marked as attending.
+ *
+ * A second tab holds the {@see AttendanceHistoryReport}.
  */
 class ReportsAdmin
 {
@@ -48,8 +50,10 @@ class ReportsAdmin
     private PositionViewFactory $positionViewFactory;
     private GroupRepository $groupRepository;
     private GroupViewFactory $groupViewFactory;
+    private AttendanceHistoryReport $history;
 
     private const PAGE_SLUG = 'intergroup-reports';
+    private const TAB_HISTORY = 'attendance-history';
     private const NONCE_ACTION = 'amber_reports_download';
     private const NONCE_FIELD = '_amber_reports_nonce';
 
@@ -93,6 +97,7 @@ class ReportsAdmin
      * @param PositionViewFactory                          $positionViewFactory         Position view factory
      * @param GroupRepository                              $groupRepository             Group repository
      * @param GroupViewFactory                             $groupViewFactory            Group view factory
+     * @param AttendanceHistoryReport                      $history                     The attendance history tab
      */
     public function __construct(
         GroupAttendanceFinder $groupAttendance,
@@ -100,7 +105,8 @@ class ReportsAdmin
         PositionRepository $positionRepository,
         PositionViewFactory $positionViewFactory,
         GroupRepository $groupRepository,
-        GroupViewFactory $groupViewFactory
+        GroupViewFactory $groupViewFactory,
+        AttendanceHistoryReport $history
     ) {
         $this->groupAttendance = $groupAttendance;
         $this->officerAttendance = $officerAttendance;
@@ -108,6 +114,7 @@ class ReportsAdmin
         $this->positionViewFactory = $positionViewFactory;
         $this->groupRepository = $groupRepository;
         $this->groupViewFactory = $groupViewFactory;
+        $this->history = $history;
 
         add_action('admin_menu', [$this, 'registerSubmenuPage']);
         add_action('admin_init', [$this, 'maybeHandleDownload']);
@@ -134,6 +141,43 @@ class ReportsAdmin
      */
     public function renderPage(): void
     {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        $showHistory = ($_GET['tab'] ?? '') === self::TAB_HISTORY;
+
+        echo '<div class="wrap">';
+        echo '<h1 class="wp-heading-inline">Reports</h1>';
+        $this->renderTabs($showHistory);
+
+        if ($showHistory) {
+            $this->history->render(['page' => self::PAGE_SLUG, 'tab' => self::TAB_HISTORY]);
+        } else {
+            $this->renderMeetingReports();
+        }
+
+        echo '</div>';
+    }
+
+    private function renderTabs(bool $showHistory): void
+    {
+        $page = 'admin.php?page=' . self::PAGE_SLUG;
+        $tabs = [
+            'One meeting' => [$page, !$showHistory],
+            'Attendance history' => [$page . '&tab=' . self::TAB_HISTORY, $showHistory],
+        ];
+
+        echo '<nav class="nav-tab-wrapper" aria-label="Reports">';
+        foreach ($tabs as $name => [$url, $current]) {
+            echo '<a href="' . esc_url(admin_url($url)) . '" class="nav-tab'
+                . ($current ? ' nav-tab-active" aria-current="page' : '') . '">' . esc_html($name) . '</a>';
+        }
+        echo '</nav>';
+    }
+
+    /**
+     * Render the downloads for one chosen meeting
+     */
+    private function renderMeetingReports(): void
+    {
         $labels = AttendanceLabels::newestFirst($this->groupAttendance, $this->officerAttendance);
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -144,9 +188,6 @@ class ReportsAdmin
             $selectedLabel = $labels[0];
         }
 
-        echo '<div class="wrap">';
-        echo '<h1 class="wp-heading-inline">Reports</h1>';
-
         // Meeting selector
         $this->renderMeetingSelector($labels, $selectedLabel);
 
@@ -154,8 +195,6 @@ class ReportsAdmin
         if (!empty($selectedLabel)) {
             $this->renderDownloadSection($selectedLabel);
         }
-
-        echo '</div>';
     }
 
     /**
@@ -767,6 +806,6 @@ class ReportsAdmin
                 padding: 1px 6px;
                 border-radius: 3px;
             }
-        </style>';
+        ' . AttendanceHistoryReport::styles() . '</style>';
     }
 }
